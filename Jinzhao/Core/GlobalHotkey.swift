@@ -31,9 +31,10 @@ final class JZGlobalHotkey {
             case 2: notification = .jinzhaoShowFloatingToday
             default: return OSStatus(eventNotHandledErr)
             }
+            let pressedID = identifier.id
             DispatchQueue.main.async {
                 // 便签走独立唤出通道；避免无条件激活主窗口。
-                if identifier.id == 1 {
+                if pressedID == 1 {
                     NSApp.activate(ignoringOtherApps: true)
                 }
                 NotificationCenter.default.post(name: notification, object: nil)
