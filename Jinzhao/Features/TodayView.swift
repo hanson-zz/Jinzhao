@@ -293,6 +293,7 @@ struct TodayView: View {
         return (0..<9).map { cal.date(byAdding: .day, value: $0, to: sunday)! }
     }
 
+    /// 日期卡采用固定尺寸；窗口变化时只改变横向可视区域，不挤压卡片。
     private var dateStrip: some View {
         HStack(spacing: 8) {
             stripArrow("chevron.left", days: -7)
@@ -300,52 +301,15 @@ struct TodayView: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: 8) {
                         ForEach(stripDays, id: \.self) { day in
-                // isToday 在这里表示「选中」：选中格用品牌橙；真正的今天另用文字「今天」标出
-                let isToday = cal.isDate(day, inSameDayAs: date)
-                let isRealToday = cal.isDate(day, inSameDayAs: today)
-                let badge = holidays.badge(on: day)
-                VStack(spacing: 3) {
-                    HStack(spacing: 3) {
-                        Text(isRealToday ? "今天" : "周\(weekdayText(day))")
-                            .font(.caption2).foregroundStyle(isToday ? .white : .secondary)
-                        if let t = badge.text {
-                            Text(t).font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
-                                .padding(.horizontal, 4).padding(.vertical, 1)
-                                .background(isWork(badge) ? JZ.warm : JZ.success,
-                                            in: Capsule())
-                        }
-                    }
-                    Text("\(cal.component(.day, from: day))")
-                        .font(.system(size: 19, weight: .bold))
-                        .foregroundStyle(dayNumberColor(day, isToday: isToday))
-                    Text(SolarTermTable.term(on: day) ?? LunarCalendar.info(for: day).dayText)
-                        .font(.caption2).foregroundStyle(isToday ? .white.opacity(0.9) : .secondary)
-                    // 有日程/任务的日子底部一个小点（选中格白点，其余橙点）
-                    Circle()
-                        .fill(isToday ? Color.white : JZ.accent)
-                        .frame(width: 4, height: 4)
-                        .opacity(hasItems(on: day) ? 1 : 0)
-                }
-                .frame(width: 82, height: 90)
-                .padding(.vertical, 9)
-                .background(isToday ? JZ.accent : JZ.controlFill,
-                            in: RoundedRectangle(cornerRadius: 13))
-                .overlay {
-                    if isRealToday && !isToday {
-                        RoundedRectangle(cornerRadius: 13)
-                            .strokeBorder(JZ.accent.opacity(0.7), lineWidth: 1.2)
-                    }
-                }
-                .contentShape(RoundedRectangle(cornerRadius: 13))
-                .id(cal.startOfDay(for: day))
-                .onTapGesture { select(day) }
-                .hoverHighlight()
-                .help(isToday ? "" : "查看这一天")
+                            dateStripCard(for: day)
+                                .id(cal.startOfDay(for: day))
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .onAppear { proxy.scrollTo(cal.startOfDay(for: date), anchor: .center) }
+                .onAppear {
+                    proxy.scrollTo(cal.startOfDay(for: date), anchor: .center)
+                }
                 .onChange(of: date) { _, newDate in
                     withAnimation(.easeInOut(duration: 0.18)) {
                         proxy.scrollTo(cal.startOfDay(for: newDate), anchor: .center)
@@ -356,6 +320,56 @@ struct TodayView: View {
         }
     }
 
+    private func dateStripCard(for day: Date) -> some View {
+        let isSelected = cal.isDate(day, inSameDayAs: date)
+        let isRealToday = cal.isDate(day, inSameDayAs: today)
+        let badge = holidays.badge(on: day)
+
+        return Button {
+            select(day)
+        } label: {
+            VStack(spacing: 3) {
+                HStack(spacing: 3) {
+                    Text(isRealToday ? "今天" : "周\(weekdayText(day))")
+                        .font(.caption2)
+                        .foregroundStyle(isSelected ? .white : .secondary)
+                    if let badgeText = badge.text {
+                        Text(badgeText)
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 4)
+                            .padding(.vertical, 1)
+                            .background(isWork(badge) ? JZ.warm : JZ.success, in: Capsule())
+                    }
+                }
+                Text("\(cal.component(.day, from: day))")
+                    .font(.system(size: 19, weight: .bold))
+                    .foregroundStyle(dayNumberColor(day, isToday: isSelected))
+                Text(SolarTermTable.term(on: day) ?? LunarCalendar.info(for: day).dayText)
+                    .font(.caption2)
+                    .foregroundStyle(isSelected ? .white.opacity(0.9) : .secondary)
+                Circle()
+                    .fill(isSelected ? Color.white : JZ.accent)
+                    .frame(width: 4, height: 4)
+                    .opacity(hasItems(on: day) ? 1 : 0)
+            }
+            .frame(width: 82, height: 94)
+            .background(isSelected ? JZ.accent : JZ.controlFill,
+                        in: RoundedRectangle(cornerRadius: 13))
+            .overlay {
+                if isRealToday && !isSelected {
+                    RoundedRectangle(cornerRadius: 13)
+                        .strokeBorder(JZ.accent.opacity(0.7), lineWidth: 1.2)
+                }
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 13))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(cal.component(.month, from: day))月\(cal.component(.day, from: day))日，\(weekdayText(day))")
+        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .help(isSelected ? "当前选中日期" : "查看这一天")
+    }
+
     private func stripArrow(_ symbol: String, days: Int) -> some View {
         Button {
             select(cal.date(byAdding: .day, value: days, to: date)!)
@@ -363,10 +377,11 @@ struct TodayView: View {
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 18, height: 54)
+                .frame(width: 28, height: 94)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(days < 0 ? "上一周" : "下一周")
         .help(days < 0 ? "上一周" : "下一周")
     }
 
