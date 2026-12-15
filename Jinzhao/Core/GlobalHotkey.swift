@@ -15,7 +15,7 @@ final class JZGlobalHotkey {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
                                  eventKind: UInt32(kEventHotKeyPressed))
         let status = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
-            guard let event else { return eventNotHandledErr }
+            guard let event else { return OSStatus(eventNotHandledErr) }
             var identifier = EventHotKeyID()
             let readStatus = GetEventParameter(
                 event, EventParamName(kEventParamDirectObject),
@@ -23,16 +23,19 @@ final class JZGlobalHotkey {
                 UInt32(MemoryLayout<EventHotKeyID>.size), nil, &identifier
             )
             guard readStatus == noErr, identifier.signature == OSType(0x4A5A484F) else {
-                return eventNotHandledErr
+                return OSStatus(eventNotHandledErr)
             }
             let notification: Notification.Name
             switch identifier.id {
             case 1: notification = .jinzhaoQuickLaunch
             case 2: notification = .jinzhaoShowFloatingToday
-            default: return eventNotHandledErr
+            default: return OSStatus(eventNotHandledErr)
             }
             DispatchQueue.main.async {
-                NSApp.activate(ignoringOtherApps: true)
+                // 便签走独立唤出通道；避免无条件激活主窗口。
+                if identifier.id == 1 {
+                    NSApp.activate(ignoringOtherApps: true)
+                }
                 NotificationCenter.default.post(name: notification, object: nil)
             }
             return noErr
