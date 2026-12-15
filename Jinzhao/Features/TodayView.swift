@@ -296,7 +296,10 @@ struct TodayView: View {
     private var dateStrip: some View {
         HStack(spacing: 8) {
             stripArrow("chevron.left", days: -7)
-            ForEach(stripDays, id: \.self) { day in
+            ScrollViewReader { proxy in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: 8) {
+                        ForEach(stripDays, id: \.self) { day in
                 // isToday 在这里表示「选中」：选中格用品牌橙；真正的今天另用文字「今天」标出
                 let isToday = cal.isDate(day, inSameDayAs: date)
                 let isRealToday = cal.isDate(day, inSameDayAs: today)
@@ -323,7 +326,7 @@ struct TodayView: View {
                         .frame(width: 4, height: 4)
                         .opacity(hasItems(on: day) ? 1 : 0)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(width: 82, height: 90)
                 .padding(.vertical, 9)
                 .background(isToday ? JZ.accent : JZ.controlFill,
                             in: RoundedRectangle(cornerRadius: 13))
@@ -334,9 +337,20 @@ struct TodayView: View {
                     }
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 13))
+                .id(cal.startOfDay(for: day))
                 .onTapGesture { select(day) }
                 .hoverHighlight()
                 .help(isToday ? "" : "查看这一天")
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .onAppear { proxy.scrollTo(cal.startOfDay(for: date), anchor: .center) }
+                .onChange(of: date) { _, newDate in
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        proxy.scrollTo(cal.startOfDay(for: newDate), anchor: .center)
+                    }
+                }
             }
             stripArrow("chevron.right", days: 7)
         }
