@@ -376,9 +376,18 @@ struct TodayFloatingView: View {
         let now = Date()
         let tomorrow = Calendar.current.date(byAdding: .day, value: 1,
                                               to: Calendar.current.startOfDay(for: now)) ?? now
-        return store.tasks.filter {
-            !$0.isDone && ($0.dueDate == nil || $0.dueDate! < tomorrow)
-        }.prefix(expanded ? 8 : 3).map { $0 }
+        return store.tasks.filter { task in
+            guard !task.isDone else { return false }
+            if let scheduled = task.scheduledStart,
+               Calendar.current.isDateInToday(scheduled) { return true }
+            return task.dueDate == nil || task.dueDate! < tomorrow
+        }
+        .sorted { lhs, rhs in
+            let left = lhs.scheduledStart ?? lhs.dueDate ?? .distantFuture
+            let right = rhs.scheduledStart ?? rhs.dueDate ?? .distantFuture
+            return left < right
+        }
+        .prefix(expanded ? 8 : 3).map { $0 }
     }
 
     private var dayEvents: [CalendarEventItem] {
@@ -452,7 +461,15 @@ struct TodayFloatingView: View {
                             Image(systemName: "circle")
                                 .foregroundStyle(.secondary)
                                 .padding(.top, 1)
-                            Text(task.title).lineLimit(expanded ? 2 : 1)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(task.title).lineLimit(expanded ? 2 : 1)
+                                if let start = task.scheduledStart,
+                                   Calendar.current.isDateInToday(start) {
+                                    Text(start.formatted(date: .omitted, time: .shortened))
+                                        .font(.jzCaption)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
                             Spacer(minLength: 0)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -469,6 +486,31 @@ struct TodayFloatingView: View {
                 Text("随手记下灵感，直接保存为本地笔记。")
                     .font(.callout).foregroundStyle(.secondary)
                     .padding(.vertical, 8)
+            }
+
+            if scene == .calendar {
+                let planned = store.tasks.filter {
+                    !$0.isDone && ($0.scheduledStart.map { Calendar.current.isDateInToday($0) } ?? false)
+                }.sorted { ($0.scheduledStart ?? .distantFuture) < ($1.scheduledStart ?? .distantFuture) }
+                if !planned.isEmpty {
+                    Label("已排期任务", systemImage: "clock")
+                        .font(.jzSection)
+                    ForEach(planned.prefix(expanded ? 8 : 4)) { task in
+                        Button { store.toggleTask(task) } label: {
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: "circle").foregroundStyle(JZ.accent)
+                                Text(task.scheduledStart!.formatted(date: .omitted, time: .shortened))
+                                    .font(.jzCaption).monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                                Text(task.title).lineLimit(2)
+                                Spacer(minLength: 0)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
             }
 
             if (expanded || scene == .calendar) && scene != .note && !dayEvents.isEmpty {
