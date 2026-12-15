@@ -356,6 +356,7 @@ struct TodayFloatingView: View {
     @AppStorage("jinzhao.floatingStickyAlwaysOnTop") private var alwaysOnTop = false
     @AppStorage("jinzhao.floatingStickyScene") private var sceneRaw = "today"
     @State private var draft = ""
+    @FocusState private var captureFocused: Bool
 
     private enum SceneMode: String, CaseIterable, Identifiable {
         case today, calendar, note
@@ -433,6 +434,9 @@ struct TodayFloatingView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+            .onChange(of: sceneRaw) { _, newValue in
+                if newValue == SceneMode.note.rawValue { captureFocused = true }
+            }
 
             Rectangle()
                 .fill(Color.orange.opacity(0.19))
@@ -539,6 +543,7 @@ struct TodayFloatingView: View {
                 TextField(scene == .note ? "随手记下一段想法…" : "随手添加一项任务…", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.callout)
+                    .focused($captureFocused)
                     .onSubmit(addTask)
                 Button(action: addTask) {
                     Image(systemName: "arrow.up.circle.fill")
@@ -551,7 +556,7 @@ struct TodayFloatingView: View {
             .background(Color.white.opacity(0.43), in: RoundedRectangle(cornerRadius: 11))
 
             if expanded {
-                Text("可直接勾选任务 · 数据与今朝主窗口同步")
+                Text(scene == .note ? "速记保存为本地笔记，可在主窗口继续编辑" : "便签与今朝主窗口共享本地任务数据")
                     .font(.jzCaption).foregroundStyle(.secondary)
             }
         }
