@@ -354,7 +354,22 @@ struct TodayFloatingView: View {
     @EnvironmentObject private var calendar: CalendarService
     @AppStorage("jinzhao.floatingStickyExpanded") private var expanded = false
     @AppStorage("jinzhao.floatingStickyAlwaysOnTop") private var alwaysOnTop = false
+    @AppStorage("jinzhao.floatingStickyScene") private var sceneRaw = "today"
     @State private var draft = ""
+
+    private enum SceneMode: String, CaseIterable, Identifiable {
+        case today, calendar, note
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .today: return "今日"
+            case .calendar: return "日程"
+            case .note: return "速记"
+            }
+        }
+    }
+
+    private var scene: SceneMode { SceneMode(rawValue: sceneRaw) ?? .today }
 
     /// 浮窗只展示当日及无截止日期的待办，避免把远期计划全部堆上桌面。
     private var items: [TaskItem] {
@@ -402,10 +417,19 @@ struct TodayFloatingView: View {
                 .help(expanded ? "收起便签" : "展开便签")
             }
 
+            Picker("便签场景", selection: $sceneRaw) {
+                ForEach(SceneMode.allCases) { option in
+                    Text(option.label).tag(option.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
             Rectangle()
                 .fill(Color.orange.opacity(0.19))
                 .frame(height: 1)
 
+            if scene == .today {
             HStack {
                 Text("今天想完成的事")
                     .font(.jzSection)
@@ -439,7 +463,15 @@ struct TodayFloatingView: View {
                 }
             }
 
-            if expanded && !dayEvents.isEmpty {
+            }
+
+            if scene == .note {
+                Text("随手记下灵感，直接保存为本地笔记。")
+                    .font(.callout).foregroundStyle(.secondary)
+                    .padding(.vertical, 8)
+            }
+
+            if (expanded || scene == .calendar) && scene != .note && !dayEvents.isEmpty {
                 Rectangle()
                     .fill(Color.orange.opacity(0.19))
                     .frame(height: 1)
@@ -453,7 +485,7 @@ struct TodayFloatingView: View {
                     }
                     .font(.callout)
                 }
-            } else if !expanded && !dayEvents.isEmpty {
+            } else if scene == .today && !expanded && !dayEvents.isEmpty {
                 Label("\(dayEvents.count) 项日程，展开查看", systemImage: "calendar")
                     .font(.jzCaption)
                     .foregroundStyle(.secondary)
@@ -462,7 +494,7 @@ struct TodayFloatingView: View {
             HStack(spacing: 8) {
                 Image(systemName: "plus")
                     .foregroundStyle(.secondary)
-                TextField("随手添加一项任务…", text: $draft)
+                TextField(scene == .note ? "随手记下一段想法…" : "随手添加一项任务…", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.callout)
                     .onSubmit(addTask)
@@ -496,7 +528,12 @@ struct TodayFloatingView: View {
 
     private func addTask() {
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        store.addTask(title: draft)
+        let content = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if scene == .note {
+            _ = store.addNote(title: String(content.prefix(30)), body: content)
+        } else {
+            store.addTask(title: content)
+        }
         draft = ""
     }
 }
