@@ -404,11 +404,8 @@ private struct BlockRow: View {
                 .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 5 }
         case .todo:
             Button {
-                store.updateNote(noteID) { n in
-                    if let i = n.blocks.firstIndex(where: { $0.id == block.id }) {
-                        n.blocks[i].isDone = !(n.blocks[i].isDone ?? false)
-                    }
-                }
+                store.setNoteBlockDone(noteID: noteID, blockID: block.id,
+                                       isDone: !(block.isDone ?? false))
             } label: {
                 Image(systemName: (block.isDone ?? false) ? "checkmark.square.fill" : "square")
                     .font(.system(size: 15))
