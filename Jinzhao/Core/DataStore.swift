@@ -119,6 +119,7 @@ final class DataStore: ObservableObject {
         tasks[i].isDone.toggle()
         tasks[i].doneAt = tasks[i].isDone ? Date() : nil
         if tasks[i].isDone { tasks[i].boardStatus = nil }
+        syncLinkedNoteBlock(taskID: task.id, isDone: tasks[i].isDone)
     }
 
     /// 「重要」= 高优先级；切换时两者保持一致
@@ -269,8 +270,12 @@ final class DataStore: ObservableObject {
     func updateTask(_ id: UUID, _ change: (inout TaskItem) -> Void) {
         guard let i = tasks.firstIndex(where: { $0.id == id }) else { return }
         var t = tasks[i]
+        let oldDone = t.isDone
         change(&t)
         tasks[i] = t
+        if t.isDone != oldDone {
+            syncLinkedNoteBlock(taskID: id, isDone: t.isDone)
+        }
     }
 
     /// 排进日程：开始时间吸附到 15 分钟
@@ -341,6 +346,34 @@ final class DataStore: ObservableObject {
 
     func deleteNote(_ id: UUID) {
         notes.removeAll { $0.id == id }
+    }
+
+    /// 已关联笔记的任务状态同步至原待办块；只更改状态，不覆盖文字或删除数据。
+    private func syncLinkedNoteBlock(taskID: UUID, isDone: Bool) {
+        guard let task = tasks.first(where: { $0.id == taskID }),
+              let noteID = task.sourceNoteID,
+              let ni = notes.firstIndex(where: { $0.id == noteID }),
+              let bi = notes[ni].blocks.firstIndex(where: { $0.linkedTaskID == taskID }),
+              notes[ni].blocks[bi].isDone != isDone else { return }
+        var note = notes[ni]
+        note.blocks[bi].isDone = isDone
+        note.updatedAt = Date()
+        notes[ni] = note
+    }
+
+    /// 笔记勾选关联待办时反向更新任务，保持列表 / 看板 / 日历 / 便签一致。
+    func setNoteBlockDone(noteID: UUID, blockID: UUID, isDone: Bool) {
+        guard let ni = notes.firstIndex(where: { $0.id == noteID }),
+              let bi = notes[ni].blocks.firstIndex(where: { $0.id == blockID }) else { return }
+        let linkedTaskID = notes[ni].blocks[bi].linkedTaskID
+        updateNote(noteID) { $0.blocks[bi].isDone = isDone }
+        if let taskID = linkedTaskID {
+            updateTask(taskID) { task in
+                task.isDone = isDone
+                task.doneAt = isDone ? (task.doneAt ?? Date()) : nil
+                if isDone { task.boardStatus = nil }
+            }
+        }
     }
 
     /// 笔记里的待办转任务：已转过的不重复建
