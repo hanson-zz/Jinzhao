@@ -17,6 +17,7 @@ struct TodayView: View {
     @Environment(\.holidayService) private var holidays
     @State private var mode: Mode = .list
     @AppStorage("jinzhao.todayStickyExpanded") private var stickyExpanded = false
+    @State private var showAIPlan = false
 
     enum Mode: String, CaseIterable { case list = "列表", timeline = "时间轴", board = "看板" }
 
@@ -58,6 +59,14 @@ struct TodayView: View {
                 }
                 .padding(18)
             }
+        }
+        // AI 规划：规划当前正在看的那一天
+        .sheet(isPresented: $showAIPlan) { AIPlanSheet(day: cal.startOfDay(for: date))
+                .environmentObject(store).environmentObject(calendar)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .jinzhaoOpenAIPlan)) { note in
+            if (note.object as? String) == "today" { selectedDay = nil }
+            showAIPlan = true
         }
     }
 
@@ -272,6 +281,12 @@ struct TodayView: View {
                 Label("\(important) 件重要", systemImage: "flag.fill").font(.callout).foregroundStyle(JZ.warm)
             }
             Text("· \(openTasks) 项待办").font(.callout).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Button { showAIPlan = true } label: {
+                Label("AI 规划", systemImage: "sparkles").font(.callout)
+            }
+            .glassButton().controlSize(.small)
+            .help("让 AI 把这一天的任务排进空档")
           }
           // 宣传语：问候下方小字，每天打开第一眼能看到，不抢汇总信息
           Text("把今天，过得井井有条。")

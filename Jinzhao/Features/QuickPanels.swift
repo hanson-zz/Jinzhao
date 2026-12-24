@@ -75,6 +75,10 @@ struct QuickLauncherView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
+                    if showsAIPlanCommand {
+                        actionRow(symbol: "sparkles", title: String(localized: "AI 规划今天"),
+                                  detail: String(localized: "把今天的任务排进空档"), hint: "", action: openAIPlan)
+                    }
                     if !matchedEvents.isEmpty {
                         sectionLabel("日程")
                         ForEach(matchedEvents) { e in
@@ -174,6 +178,21 @@ struct QuickLauncherView: View {
         }
         .buttonStyle(.plain)
         .hoverHighlight()
+    }
+
+    /// 「AI 规划今天」命令：空输入时常驻；输入 ai / 规划 / gh 等能匹配到时也显示
+    private var showsAIPlanCommand: Bool {
+        trimmed.isEmpty || trimmed.lowercased().hasPrefix("ai") || PinyinMatcher.matches("AI 规划今天", trimmed)
+            || PinyinMatcher.matches("规划", trimmed)
+    }
+
+    private func openAIPlan() {
+        NSApp.activate(ignoringOtherApps: true)
+        NotificationCenter.default.post(name: .jinzhaoSwitchSection, object: "今天")
+        finish()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            NotificationCenter.default.post(name: .jinzhaoOpenAIPlan, object: "today")
+        }
     }
 
     private func finish() {
