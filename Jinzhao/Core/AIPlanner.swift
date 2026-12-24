@@ -28,6 +28,7 @@ struct AIProvider: Identifiable, Hashable {
     // 通义千问：百炼北京 DashScope 兼容域名仍可用，qwen-plus
     // Kimi：moonshot-v1 全系列已下线，当前 kimi-k3 / kimi-k3.1-pro
     // 智谱：glm-4.7-flash（免费），思考模式可用 thinking.type=disabled 关闭
+    // 豆包（火山方舟）：https://ark.cn-beijing.volces.com/api/v3，doubao-seed-2-2-turbo-261215（2026-12-21 文档示例），thinking.type=disabled；需先在方舟「开通管理」开通模型
     // OpenAI：gpt-4o-mini 将于 2027-01-14 关停，官方替代 gpt-6-luna
     static let all: [AIProvider] = [
         AIProvider(id: "deepseek", name: "DeepSeek", baseURL: "https://api.deepseek.com", model: "deepseek-flash",
@@ -39,6 +40,9 @@ struct AIProvider: Identifiable, Hashable {
                    keyPageURL: "https://platform.moonshot.cn/console/api-keys", extraBody: nil),
         AIProvider(id: "zhipu", name: "智谱", baseURL: "https://open.bigmodel.cn/api/paas/v4", model: "glm-4.7-flash",
                    keyPageURL: "https://bigmodel.cn/usercenter/proj-mgmt/apikeys",
+                   extraBody: ["thinking": ["type": "disabled"]]),
+        AIProvider(id: "doubao", name: "豆包", baseURL: "https://ark.cn-beijing.volces.com/api/v3", model: "doubao-seed-2-2-turbo-261215",
+                   keyPageURL: "https://ark.volcengine.com/region:cn-beijing/apiKey",
                    extraBody: ["thinking": ["type": "disabled"]]),
         AIProvider(id: "openai", name: "OpenAI", baseURL: "https://api.openai.com/v1", model: "gpt-6-luna",
                    keyPageURL: "https://platform.openai.com/api-keys",

@@ -275,6 +275,7 @@
 "模型" = "Model";
 "通义千问" = "Qwen";
 "智谱" = "Zhipu GLM";
+"豆包" = "Doubao";
 "自定义" = "Custom";
 "已保存在钥匙串" = "Saved in Keychain";
 "粘贴 API Key" = "Paste API key";
