@@ -117,13 +117,11 @@
       <h2>Opening it the first time</h2>
       <p class="sub">Jinzhao is not notarized by Apple yet. On first launch macOS may say it "cannot verify the developer" or that the app "is damaged". This is the routine block for un-notarized apps, not real damage. Do this once and it opens normally from then on.</p>
       <ol class="steps">
-        <li>Open the DMG and drag Jinzhao (今朝) into your Applications folder.</li>
-        <li>In Applications, <strong>right-click</strong> (or Control-click) Jinzhao and choose “Open”.</li>
-        <li>When the warning appears, click “Open” again.</li>
+        <li>Open the DMG and drag Jinzhao into Applications.</li>
+        <li>Double-click Jinzhao in Applications; when macOS says it can’t verify the developer, click “Done”.</li>
+        <li>Open System Settings → Privacy &amp; Security, scroll down to the message about Jinzhao and click “<strong>Open Anyway</strong>”, then confirm with your password.</li>
+        <li>Double-click Jinzhao again and click “Open”. From then on it opens normally.</li>
       </ol>
-      <div class="note">
-        <p><strong>Still blocked?</strong> Double-click Jinzhao once and dismiss the warning with “OK”. Then go to System Settings → Privacy &amp; Security, scroll down to the message about Jinzhao and click “Open Anyway”. Double-click Jinzhao again and click “Open”.</p>
-      </div>
       <div class="note">
         <p><strong>Or use Terminal (one command):</strong> open Terminal (Applications → Utilities), paste this line, press Return, then open the app normally.</p>
         <pre><code>xattr -dr com.apple.quarantine /Applications/今朝.app</code></pre>
