@@ -24,13 +24,13 @@ jobs:
       - name: Build (release)
         run: |
           set -o pipefail
-          swift build -c release 2>&1 | tee -a build.log
+          swift build -c release --arch arm64 --arch x86_64 2>&1 | tee -a build.log
 
       - name: Package .app
         run: |
           APP=dist/Jinzhao.app
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Holidays"
-          cp .build/release/Jinzhao "$APP/Contents/MacOS/Jinzhao"
+          cp .build/apple/Products/Release/Jinzhao "$APP/Contents/MacOS/Jinzhao"
           cp Jinzhao/Resources/Holidays/*.json "$APP/Contents/Resources/Holidays/"
           # 声明本地化（中/英）：系统据此把标准菜单渲染为中文（文件/编辑/显示/窗口/帮助）
           mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lproj"
@@ -49,24 +49,40 @@ jobs:
           <dict>
             <key>CFBundleName</key><string>今朝</string>
             <key>CFBundleDisplayName</key><string>今朝</string>
-            <key>CFBundleIdentifier</key><string>app.jinzhao.dev</string>
+            <key>CFBundleIdentifier</key><string>app.jinzhao</string>
             <key>CFBundleExecutable</key><string>Jinzhao</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
             <key>CFBundleIconName</key><string>AppIcon</string>
             <key>CFBundleDevelopmentRegion</key><string>zh-Hans</string>
             <key>CFBundleLocalizations</key><array><string>zh-Hans</string><string>en</string></array>
-            <key>CFBundleShortVersionString</key><string>0.1.0</string>
+            <key>CFBundleShortVersionString</key><string>0.2.0</string>
             <key>CFBundleVersion</key><string>${{ github.run_number }}</string>
             <key>LSMinimumSystemVersion</key><string>26.0</string>
             <key>NSCalendarsFullAccessUsageDescription</key><string>今朝需要完整访问你的日历，把日程和任务放在一起显示，也能帮你新建日程。</string>
             <key>NSRemindersFullAccessUsageDescription</key><string>今朝可以把提醒事项和日程、任务放在一起显示。</string>
+            <key>SUFeedURL</key><string>https://hanson-zz.github.io/Jinzhao/appcast.xml</string>
+            <key>SUPublicEDKey</key><string>7yIkkf2Le/e8aLQMF3uGEuSAeEMXArE5uIlbPpTZTDc=</string>
+            <key>SUEnableAutomaticChecks</key><true/>
           </dict>
           </plist>
           PLIST
-          # 临时自签，让本机能启动（正式发布前换开发者签名+公证）
+          # Sparkle.framework 拷进 Contents/Frameworks（ditto 保留符号链接）
+          SPARKLE_FW=$(find .build/apple/Products/Release .build/artifacts -type d -name Sparkle.framework -prune 2>/dev/null | head -1)
+          if [ -z "$SPARKLE_FW" ]; then echo "::error::找不到 Sparkle.framework"; find .build -name 'Sparkle.framework' -maxdepth 6; exit 1; fi
+          echo "Sparkle.framework: $SPARKLE_FW" | tee -a build.log
+          mkdir -p "$APP/Contents/Frameworks"
+          ditto "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
+          # 临时自签（ad-hoc），让本机能启动
           codesign --force --deep --sign - "$APP"
-          cd dist && zip -r ../Jinzhao-dev.zip Jinzhao.app
+          codesign --verify --deep --verbose=2 "$APP" 2>&1 | tee -a build.log
+          lipo -info "$APP/Contents/MacOS/Jinzhao" | tee -a build.log
+          ls -la "$APP/Contents/Frameworks" | tee -a build.log
+          otool -L "$APP/Contents/MacOS/Jinzhao" | tee -a build.log
+          otool -L "$APP/Contents/MacOS/Jinzhao" | grep -q "@rpath/Sparkle.framework" || { echo "::error::二进制未链接 @rpath/Sparkle.framework"; exit 1; }
+          otool -l "$APP/Contents/MacOS/Jinzhao" | grep -A2 LC_RPATH | tee -a build.log
+          lipo -info "$APP/Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle" | tee -a build.log || true
+          cd dist && ditto -c -k --keepParent Jinzhao.app ../Jinzhao-dev.zip
 
       - name: Upload app
         uses: actions/upload-artifact@v4

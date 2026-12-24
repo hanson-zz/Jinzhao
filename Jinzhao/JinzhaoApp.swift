@@ -11,6 +11,10 @@ struct JinzhaoApp: App {
     private let holidayUpdater: HolidayUpdater
 
     init() {
+        // 正式 Bundle ID（app.jinzhao）首次启动：把旧 app.jinzhao.dev 的设置搬过来
+        LegacyMigration.runIfNeeded()
+        // 启动 Sparkle 自动更新
+        _ = AppUpdater.shared
         // 关掉窗口标签页功能：「显示」菜单里的「显示标签页栏」等用不到的系统项随之消失
         NSWindow.allowsAutomaticWindowTabbing = false
         // 节假日更新接上：缓存目录合并优先于内置数据；启动时静默拉当年+次年，
@@ -52,6 +56,9 @@ struct JinzhaoApp: App {
             // 应用菜单：关于 / 设置（系统菜单标题由包内简体中文本地化决定）
             CommandGroup(replacing: .appInfo) {
                 Button("关于今朝") { post(.jinzhaoShowAbout) }
+            }
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesMenuButton()
             }
             CommandGroup(replacing: .appSettings) {
                 Button("设置…") { post(.jinzhaoShowSettings) }

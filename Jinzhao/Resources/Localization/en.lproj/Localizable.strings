@@ -213,3 +213,8 @@
 "文字颜色" = "Text color";
 "文字样式" = "Text style";
 "默认颜色" = "Default color";
+"检查更新…" = "Check for Updates…";
+"软件更新" = "Software Update";
+"自动检查更新" = "Automatically check for updates";
+"立即检查更新" = "Check Now";
+"当前版本 %@" = "Current version %@";
