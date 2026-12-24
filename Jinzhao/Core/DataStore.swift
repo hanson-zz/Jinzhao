@@ -10,17 +10,15 @@ final class DataStore: ObservableObject {
     @Published var notes: [NoteItem] = [] { didSet { save() } }
     // 日程不在这里：由 CalendarService 实时读苹果日历
 
-    private let fileURL: URL
+    /// 跟随存储位置（本机 / iCloud 云盘），见 JinzhaoPaths
+    private var fileURL: URL { JinzhaoPaths.dataFile }
     private var isLoading = false
     /// 习惯进度属于哪一天（yyyy-MM-dd），跨天打开时清零今日进度
     private var habitDay: String = ""
 
     init() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Jinzhao", isDirectory: true)
-        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        fileURL = dir.appendingPathComponent("data.json")
         habitDay = DataStore.todayKey()
+        BackupService.runLaunchBackupIfNeeded()   // 每日 / 版本升级自动备份（读盘前）
         load()
         // 修 bug：App 一直开着跨过零点，习惯进度不会清零，第二天点一下会被算成「今天已完成」
         dayObserver = NotificationCenter.default.addObserver(
@@ -28,6 +26,17 @@ final class DataStore: ObservableObject {
         ) { [weak self] _ in
             Task { @MainActor in self?.rolloverIfNeeded() }
         }
+        DataSyncMonitor.shared.attach(self)   // 数据在 iCloud 云盘时监听别的 Mac 的修改
+    }
+
+    /// 恢复备份 / 切换存储位置 / 别的 Mac 改了文件后，从磁盘重新载入
+    func reloadFromDisk() {
+        load()
+    }
+
+    /// 恢复前校验：能按当前格式解码才算有效的今朝数据
+    static func isValidBackupData(_ data: Data) -> Bool {
+        (try? JSONDecoder().decode(Persisted.self, from: data)) != nil
     }
 
     private var dayObserver: NSObjectProtocol?
@@ -44,12 +53,10 @@ final class DataStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL) else { return }
+        guard let data = DataFileIO.read(fileURL) else { return }
         guard let p = try? JSONDecoder().decode(Persisted.self, from: data) else {
-            // 读不出来时先备份原文件，避免下一次保存把旧数据覆盖掉
-            let backup = fileURL.deletingLastPathComponent()
-                .appendingPathComponent("data-unreadable-\(Int(Date().timeIntervalSince1970)).json")
-            try? FileManager.default.copyItem(at: fileURL, to: backup)
+            // 读不出来时先备份原文件（到 Backups/），避免下一次保存把旧数据覆盖掉
+            BackupService.saveData(data, kind: "unreadable")
             return
         }
         isLoading = true
@@ -82,7 +89,7 @@ final class DataStore: ObservableObject {
         guard !isLoading else { return }
         let p = Persisted(tasks: tasks, habits: habits, inbox: inbox, habitDay: habitDay, notes: notes)
         guard let data = try? JSONEncoder().encode(p) else { return }
-        try? data.write(to: fileURL, options: .atomic)
+        DataFileIO.write(data, to: fileURL)
     }
 
     private static func todayKey() -> String { dayKey(offsetDays: 0) }
