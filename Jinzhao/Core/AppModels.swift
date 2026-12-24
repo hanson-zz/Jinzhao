@@ -110,6 +110,14 @@ struct NoteItem: Identifiable, Codable, Equatable {
     var createdAt: Date
     var updatedAt: Date
     var isPinned: Bool? = nil
+    /// 所在文件夹名；nil 为「未归档」。以下四项旧数据没有，均为可选
+    var folder: String? = nil
+    /// 封面预设色名（见 NoteCoverPalette）；与 coverImageFile 二选一
+    var coverColor: String? = nil
+    /// 封面图片文件名，与图片块同目录（NoteImageStore）
+    var coverImageFile: String? = nil
+    /// 笔记图标（单个 emoji）
+    var emoji: String? = nil
 
     var plainText: String { blocks.map { $0.text }.joined(separator: "\n") }
     var preview: String {

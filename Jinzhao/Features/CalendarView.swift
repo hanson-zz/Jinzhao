@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 日历页：月 / 周 / 3 天 / 日 四种视图
+/// 日历页：月 / 周 / 4 天 / 3 天 / 2 天 / 日 六种视图
 /// 月视图：农历/节气/休班 + 日程圆点 + 选中日列表；时间视图：日程 + 今朝任务时间块，可拖任务排期
 struct CalendarView: View {
     @EnvironmentObject private var calendar: CalendarService
@@ -12,7 +12,18 @@ struct CalendarView: View {
     @AppStorage("jinzhao.calendarMode") private var modeRaw = ViewMode.week.rawValue
 
     enum ViewMode: String, CaseIterable {
-        case day = "日", three = "3 天", week = "周", month = "月"
+        case day = "日", two = "2 天", three = "3 天", four = "4 天", week = "周", month = "月"
+
+        /// 多日视图显示的天数（周 / 月不在此列）
+        var dayCount: Int? {
+            switch self {
+            case .day: return 1
+            case .two: return 2
+            case .three: return 3
+            case .four: return 4
+            case .week, .month: return nil
+            }
+        }
     }
 
     private var mode: ViewMode { ViewMode(rawValue: modeRaw) ?? .week }
@@ -21,8 +32,9 @@ struct CalendarView: View {
     private var gridDays: [Date] {
         let start = cal.startOfDay(for: selectedDay)
         switch mode {
-        case .day: return [start]
-        case .three: return (0..<3).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+        case .day, .two, .three, .four:
+            let n = mode.dayCount ?? 1
+            return (0..<n).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
         case .week, .month:
             let w = cal.component(.weekday, from: start)
             let back = (w + 5) % 7
@@ -113,7 +125,7 @@ struct CalendarView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 200)
+            .frame(width: 300)
             Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                 .glassButton().controlSize(.small)
             Button("今天") {
@@ -132,8 +144,7 @@ struct CalendarView: View {
     private func shift(_ delta: Int) {
         switch mode {
         case .month: shiftMonth(delta)
-        case .day: move(days: delta)
-        case .three: move(days: delta * 3)
+        case .day, .two, .three, .four: move(days: delta * (mode.dayCount ?? 1))
         case .week: move(days: delta * 7)
         }
     }

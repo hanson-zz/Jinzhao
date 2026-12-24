@@ -2,22 +2,55 @@ import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
 
-/// 笔记页：左侧笔记列表 + 右侧块编辑器
+/// 笔记页：文件夹栏 + 笔记列表 + 右侧块编辑器
 /// 块：正文 / 标题 / 列表 / 待办；行首输入「# 」「- 」「[] 」自动转换；待办可一键转成任务
 struct NotesView: View {
     @EnvironmentObject private var store: DataStore
     @AppStorage("jinzhao.selectedNoteID") private var selectedRaw = ""
+    /// 文件夹筛选："all" 全部 / "pinned" 置顶 / "unfiled" 未归档 / "folder:名字"
+    @AppStorage("jinzhao.noteFilter") private var filterRaw = "all"
     @State private var search = ""
-    @State private var pinnedOnly = false
+    /// 保存在 UserDefaults 的文件夹名（含空文件夹）
+    @State private var savedFolders: [String] = NoteFolders.loadSaved()
+    @State private var prompt: FolderPrompt? = nil
+    @State private var promptText = ""
+    @State private var deletingFolder: String? = nil
+
+    private enum FolderPrompt {
+        case create(moveNote: UUID?)
+        case rename(String)
+    }
+
+    private static let folderPrefix = "folder:"
 
     private var selectedID: UUID? { UUID(uuidString: selectedRaw) }
+
+    private var folders: [String] { NoteFolders.all(saved: savedFolders, notes: store.notes) }
+
+    private var currentFolder: String? {
+        filterRaw.hasPrefix(Self.folderPrefix) ? String(filterRaw.dropFirst(Self.folderPrefix.count)) : nil
+    }
+
+    private func isUnfiled(_ n: NoteItem) -> Bool { (n.folder ?? "").isEmpty }
+
+    private func matches(_ n: NoteItem, filter: String) -> Bool {
+        switch filter {
+        case "pinned": return n.isPinned ?? false
+        case "unfiled": return isUnfiled(n)
+        default:
+            if filter.hasPrefix(Self.folderPrefix) {
+                return n.folder == String(filter.dropFirst(Self.folderPrefix.count))
+            }
+            return true
+        }
+    }
 
     private var filtered: [NoteItem] {
         let list = store.notes.sorted { a, b in
             if (a.isPinned ?? false) != (b.isPinned ?? false) { return a.isPinned ?? false }
             return a.updatedAt > b.updatedAt
         }
-        let base = pinnedOnly ? list.filter { $0.isPinned ?? false } : list
+        let base = list.filter { matches($0, filter: filterRaw) }
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return base }
         return base.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.plainText.localizedCaseInsensitiveContains(q) }
@@ -26,6 +59,9 @@ struct NotesView: View {
     var body: some View {
         SolidCard {
             HStack(spacing: 0) {
+                folderColumn
+                    .frame(width: 168)
+                Divider()
                 listColumn
                     .frame(width: 270)
                 Divider()
@@ -38,19 +74,168 @@ struct NotesView: View {
             }
         }
         .onAppear {
+            // 筛选指向的文件夹已不存在时回到「全部」
+            if let f = currentFolder, !folders.contains(f) { filterRaw = "all" }
             if selectedID == nil || !store.notes.contains(where: { $0.id == selectedID }) {
                 selectedRaw = filtered.first?.id.uuidString ?? ""
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .jinzhaoOpenNote)) { note in
-            if let id = note.object as? UUID { selectedRaw = id.uuidString }
+            if let id = note.object as? UUID {
+                selectedRaw = id.uuidString
+                if let n = store.notes.first(where: { $0.id == id }), !matches(n, filter: filterRaw) { filterRaw = "all" }
+            }
+        }
+        .alert(Text(LocalizedStringKey(promptTitle)), isPresented: promptShown) {
+            TextField("文件夹名称", text: $promptText)
+            Button("取消", role: .cancel) { prompt = nil }
+            Button("好") { commitPrompt() }
+        }
+        .alert(Text("删除文件夹？"), isPresented: deleteShown) {
+            Button("取消", role: .cancel) { deletingFolder = nil }
+            Button("删除", role: .destructive) {
+                if let f = deletingFolder { deleteFolder(f) }
+                deletingFolder = nil
+            }
+        } message: {
+            Text("里面的笔记会移到「未归档」，不会被删除。")
         }
     }
+
+    // MARK: 文件夹栏
+
+    private var folderColumn: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("文件夹").font(.jzCaption.weight(.semibold)).foregroundStyle(.secondary)
+                .padding(.horizontal, 8).padding(.bottom, 6).padding(.top, 8)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 2) {
+                    folderRow(Text("全部"), symbol: "tray.full", key: "all")
+                    folderRow(Text("置顶"), symbol: "pin", key: "pinned")
+                    if !folders.isEmpty {
+                        Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                    }
+                    ForEach(folders, id: \.self) { f in
+                        folderRow(Text(verbatim: f), symbol: "folder", key: Self.folderPrefix + f)
+                            .contextMenu {
+                                Button("重命名…") { promptText = f; prompt = .rename(f) }
+                                Divider()
+                                Button("删除文件夹", role: .destructive) { deletingFolder = f }
+                            }
+                    }
+                    Divider().padding(.vertical, 6).padding(.horizontal, 8)
+                    folderRow(Text("未归档"), symbol: "tray", key: "unfiled")
+                }
+            }
+            Spacer(minLength: 6)
+            Button { promptText = ""; prompt = .create(moveNote: nil) } label: {
+                Label("新建文件夹", systemImage: "folder.badge.plus").font(.system(size: 12))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8).padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(.secondary)
+            .hoverHighlight()
+        }
+        .padding(.horizontal, 10).padding(.vertical, 12)
+    }
+
+    private func folderRow(_ label: Text, symbol: String, key: String) -> some View {
+        let on = filterRaw == key
+        let count = store.notes.filter { matches($0, filter: key) }.count
+        return Button {
+            filterRaw = key
+            if let id = selectedID, let n = store.notes.first(where: { $0.id == id }), !matches(n, filter: key) {
+                selectedRaw = filtered.first?.id.uuidString ?? ""
+            }
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: on ? symbol + ".fill" : symbol)
+                    .font(.system(size: 12))
+                    .foregroundStyle(on ? JZ.accent : Color.secondary)
+                    .frame(width: 16)
+                label.font(.system(size: 13, weight: on ? .semibold : .regular)).lineLimit(1)
+                Spacer(minLength: 4)
+                if count > 0 {
+                    Text("\(count)").font(.system(size: 11)).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(on ? JZ.accent.opacity(0.12) : Color.clear,
+                        in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var promptShown: Binding<Bool> {
+        Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } })
+    }
+
+    private var deleteShown: Binding<Bool> {
+        Binding(get: { deletingFolder != nil }, set: { if !$0 { deletingFolder = nil } })
+    }
+
+    private var promptTitle: String {
+        if case .some(.rename) = prompt { return "重命名文件夹" }
+        return "新建文件夹"
+    }
+
+    private func commitPrompt() {
+        let name = promptText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let p = prompt
+        prompt = nil
+        guard !name.isEmpty, let p else { return }
+        switch p {
+        case .create(let moveNote):
+            if !folders.contains(name) {
+                savedFolders.append(name)
+                NoteFolders.save(savedFolders)
+            }
+            if let id = moveNote { move(id, to: name) }
+        case .rename(let old):
+            renameFolder(old, to: name)
+        }
+    }
+
+    private func renameFolder(_ old: String, to new: String) {
+        guard old != new else { return }
+        var list = folders.map { $0 == old ? new : $0 }
+        var seen = Set<String>()
+        list = list.filter { seen.insert($0).inserted }
+        savedFolders = list
+        NoteFolders.save(list)
+        var all = store.notes
+        var changed = false
+        for i in all.indices where all[i].folder == old { all[i].folder = new; changed = true }
+        if changed { store.notes = all }
+        if filterRaw == Self.folderPrefix + old { filterRaw = Self.folderPrefix + new }
+    }
+
+    /// 删除文件夹：笔记移到「未归档」，不删笔记
+    private func deleteFolder(_ name: String) {
+        savedFolders = folders.filter { $0 != name }
+        NoteFolders.save(savedFolders)
+        var all = store.notes
+        var changed = false
+        for i in all.indices where all[i].folder == name { all[i].folder = nil; changed = true }
+        if changed { store.notes = all }
+        if filterRaw == Self.folderPrefix + name { filterRaw = "all" }
+    }
+
+    /// 移动笔记不算编辑，不改 updatedAt
+    private func move(_ id: UUID, to folder: String?) {
+        guard let i = store.notes.firstIndex(where: { $0.id == id }) else { return }
+        store.notes[i].folder = folder
+    }
+
+    // MARK: 笔记列表
 
     private var listColumn: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text("笔记").font(.system(size: 22, weight: .bold))
+                listTitle.font(.system(size: 22, weight: .bold)).lineLimit(1)
                 Spacer()
                 Button { newNote() } label: { Image(systemName: "square.and.pencil") }
                     .glassButton().controlSize(.small)
@@ -62,11 +247,6 @@ struct NotesView: View {
             }
             .padding(.horizontal, 10).padding(.vertical, 7)
             .background(JZ.controlFill, in: RoundedRectangle(cornerRadius: JZ.radiusS))
-            HStack(spacing: 6) {
-                chip("全部", on: !pinnedOnly) { pinnedOnly = false }
-                chip("已置顶", on: pinnedOnly) { pinnedOnly = true }
-                Spacer()
-            }
             ScrollView {
                 VStack(spacing: 8) {
                     if filtered.isEmpty {
@@ -74,8 +254,8 @@ struct NotesView: View {
                             Image(systemName: "doc.text").font(.title2).foregroundStyle(.secondary)
                             Text(store.notes.isEmpty ? "还没有笔记" : "没有匹配的笔记")
                                 .font(.callout).foregroundStyle(.secondary)
-                            if store.notes.isEmpty {
-                                Button("写第一篇") { newNote() }.glassButton(prominent: true)
+                            if store.notes.isEmpty || currentFolder != nil {
+                                Button(LocalizedStringKey(store.notes.isEmpty ? "写第一篇" : "新建笔记")) { newNote() }.glassButton(prominent: true)
                             }
                         }
                         .padding(.top, 40)
@@ -89,15 +269,14 @@ struct NotesView: View {
         .padding(16)
     }
 
-    private func chip(_ title: String, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(LocalizedStringKey(title))
-                .font(.system(size: 12, weight: on ? .semibold : .regular))
-                .foregroundStyle(on ? Color.white : Color.primary)
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(on ? JZ.accent : JZ.controlFill, in: Capsule())
+    private var listTitle: Text {
+        switch filterRaw {
+        case "pinned": return Text("置顶")
+        case "unfiled": return Text("未归档")
+        default:
+            if let f = currentFolder { return Text(verbatim: f) }
+            return Text("笔记")
         }
-        .buttonStyle(.plain)
     }
 
     private func row(_ note: NoteItem) -> some View {
@@ -107,6 +286,9 @@ struct NotesView: View {
                 if note.isPinned ?? false {
                     Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(JZ.accent)
                         .rotationEffect(.degrees(30))
+                }
+                if let e = note.emojiText {
+                    Text(verbatim: e).font(.system(size: 14))
                 }
                 Text(note.title.isEmpty ? "无标题" : note.title)
                     .font(.system(size: 14, weight: .semibold)).lineLimit(1)
@@ -120,12 +302,29 @@ struct NotesView: View {
             }
             Text(note.preview.isEmpty ? "空白笔记" : note.preview)
                 .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
-            Text(shortDate(note.updatedAt)).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+            HStack(spacing: 6) {
+                Text(shortDate(note.updatedAt)).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
+                if filterRaw == "all" || filterRaw == "pinned", let f = note.folder, !f.isEmpty {
+                    Label { Text(verbatim: f) } icon: { Image(systemName: "folder") }
+                        .font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
+        .padding(.leading, note.hasCover ? 4 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(selected ? JZ.accent.opacity(0.12) : JZ.cardBg,
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(alignment: .leading) {
+            // 封面小色条
+            if note.hasCover {
+                NoteCoverFill(note: note)
+                    .frame(width: 4)
+                    .clipShape(Capsule())
+                    .padding(.vertical, 10)
+                    .padding(.leading, 6)
+            }
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(selected ? JZ.accent.opacity(0.45) : JZ.separator.opacity(0.35), lineWidth: selected ? 1 : 0.5)
@@ -135,6 +334,24 @@ struct NotesView: View {
         .contextMenu {
             Button((note.isPinned ?? false) ? "取消置顶" : "置顶") {
                 store.updateNote(note.id) { $0.isPinned = !($0.isPinned ?? false) }
+            }
+            Menu("移到文件夹") {
+                Button {
+                    move(note.id, to: nil)
+                } label: {
+                    if isUnfiled(note) { Label("未归档", systemImage: "checkmark") } else { Text("未归档") }
+                }
+                if !folders.isEmpty { Divider() }
+                ForEach(folders, id: \.self) { f in
+                    Button {
+                        move(note.id, to: f)
+                    } label: {
+                        if note.folder == f { Label { Text(verbatim: f) } icon: { Image(systemName: "checkmark") } }
+                        else { Text(verbatim: f) }
+                    }
+                }
+                Divider()
+                Button("新建文件夹…") { promptText = ""; prompt = .create(moveNote: note.id) }
             }
             Divider()
             Button("删除笔记", role: .destructive) {
@@ -158,6 +375,9 @@ struct NotesView: View {
 
     private func newNote() {
         let id = store.addNote()
+        // 在某个文件夹里新建：直接放进这个文件夹
+        if let f = currentFolder { move(id, to: f) }
+        if filterRaw == "pinned" { filterRaw = "all" }
         selectedRaw = id.uuidString
         search = ""
     }
@@ -179,6 +399,8 @@ private struct NoteEditor: View {
     @FocusState private var titleFocused: Bool
     /// 最近一次获得焦点的块：点工具栏按钮时焦点可能已经离开输入框，以它为准
     @State private var current: UUID?
+    /// 鼠标停在标题区：显示「添加封面」「添加图标」
+    @State private var headerHover = false
 
     private var note: NoteItem? { store.notes.first { $0.id == noteID } }
 
@@ -189,13 +411,19 @@ private struct NoteEditor: View {
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 4) {
-                    TextField("标题", text: titleBinding, axis: .vertical)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 28, weight: .bold))
-                        .focused($titleFocused)
-                        .onSubmit { focusFirstBlock() }
-                    Text(metaLine(note)).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        NoteCoverHeader(noteID: noteID, hovering: headerHover)
+                            .padding(.bottom, 4)
+                        TextField("标题", text: titleBinding, axis: .vertical)
+                            .textFieldStyle(.plain)
+                            .font(.system(size: 28, weight: .bold))
+                            .focused($titleFocused)
+                            .onSubmit { focusFirstBlock() }
+                        Text(metaLine(note)).font(.system(size: 12)).foregroundStyle(.secondary)
+                            .padding(.top, 2)
+                    }
+                    .contentShape(Rectangle())
+                    .onHover { headerHover = $0 }
                     Divider().padding(.vertical, 10)
                     ForEach(Array(note.blocks.enumerated()), id: \.element.id) { i, block in
                         BlockRow(noteID: noteID, block: block, number: Self.number(at: i, in: note.blocks), focused: $focused)

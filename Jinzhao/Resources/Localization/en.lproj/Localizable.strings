@@ -213,3 +213,34 @@
 "文字颜色" = "Text color";
 "文字样式" = "Text style";
 "默认颜色" = "Default color";
+
+/* v0.2 notescal: 笔记文件夹 / 封面 / 图标；日历 2 天 / 4 天 */
+"2 天" = "2 Days";
+"4 天" = "4 Days";
+"置顶" = "Pinned";
+"未归档" = "Unfiled";
+"重命名…" = "Rename…";
+"删除文件夹" = "Delete Folder";
+"新建文件夹" = "New Folder";
+"新建文件夹…" = "New Folder…";
+"重命名文件夹" = "Rename Folder";
+"文件夹名称" = "Folder name";
+"删除文件夹？" = "Delete folder?";
+"里面的笔记会移到「未归档」，不会被删除。" = "Notes in it will move to Unfiled. They won't be deleted.";
+"移到文件夹" = "Move to Folder";
+"添加封面" = "Add cover";
+"添加图标" = "Add icon";
+"更换封面" = "Change cover";
+"移除封面" = "Remove cover";
+"更换图标" = "Change icon";
+"封面" = "Cover";
+"图标" = "Icon";
+"从图片选择…" = "Choose Image…";
+"移除图标" = "Remove icon";
+"设为封面" = "Set as Cover";
+"朝霞" = "Dawn";
+"杏子" = "Apricot";
+"青苔" = "Sage";
+"晴空" = "Sky";
+"薰衣草" = "Lavender";
+"暖沙" = "Sand";
