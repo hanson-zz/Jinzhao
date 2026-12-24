@@ -705,12 +705,8 @@ private struct NoteToolbar: View {
 // MARK: - 图片块
 
 enum NoteImageStore {
-    static var dir: URL {
-        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Jinzhao/NoteImages", isDirectory: true)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-        return d
-    }
+    /// 跟随存储位置（本机 / iCloud 云盘），见 JinzhaoPaths
+    static var dir: URL { JinzhaoPaths.noteImagesDir }
 
     /// 复制进 App 自己的目录，原图删了也不丢
     static func importImage(from url: URL) -> String? {
