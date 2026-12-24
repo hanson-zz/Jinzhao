@@ -20,7 +20,7 @@ final class JZGlobalHotkey {
             let readStatus = GetEventParameter(
                 event, EventParamName(kEventParamDirectObject),
                 EventParamType(typeEventHotKeyID), nil,
-                UInt32(MemoryLayout<EventHotKeyID>.size), nil, &identifier
+                MemoryLayout<EventHotKeyID>.size, nil, &identifier
             )
             guard readStatus == noErr, identifier.signature == OSType(0x4A5A484F) else {
                 return OSStatus(eventNotHandledErr)
