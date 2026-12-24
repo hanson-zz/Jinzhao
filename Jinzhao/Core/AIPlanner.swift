@@ -291,9 +291,13 @@ enum AIPlanner {
             }
             taskLines.append(row)
         }
-        let events: [[String: Any]] = input.events.map { e in
-            e.isAllDay ? ["title": e.title, "allDay": true]
-                : ["title": e.title, "start": hm(e.start), "end": hm(e.end)]
+        var events: [[String: Any]] = []
+        for e in input.events {
+            if e.isAllDay {
+                events.append(["title": e.title, "allDay": true])
+            } else {
+                events.append(["title": e.title, "start": hm(e.start), "end": hm(e.end)])
+            }
         }
         let habits: [[String: Any]] = input.habits.map { h in
             var r: [String: Any] = ["name": h.name, "target": "\(Int(h.targetPerDay))\(h.unit)"]
@@ -340,7 +344,7 @@ enum AIPlanner {
         guard let key = AIKeychain.read(account: p.id) else { throw AIPlanError("还没有保存 API Key。") }
         let reply = try await chat(provider: p, key: key,
                                    messages: [["role": "user", "content": "只回复两个字：你好"]],
-                                   wantsJSON: false, maxTokens: 20)
+                                   wantsJSON: false)
         return reply.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
@@ -403,10 +407,9 @@ enum AIPlanner {
         let session = URLSession(configuration: config)
         defer { session.finishTasksAndInvalidate() }
 
-        let data: Data
-        let response: URLResponse
+        let result: (Data, URLResponse)
         do {
-            (data, response) = try await session.data(for: req)
+            result = try await session.data(for: req)
         } catch let e as URLError {
             throw AIPlanError(describe(e))
         } catch is CancellationError {
@@ -414,7 +417,8 @@ enum AIPlanner {
         } catch {
             throw AIPlanError("网络请求失败：\(error.localizedDescription)")
         }
-        guard let http = response as? HTTPURLResponse else { throw AIPlanError("服务商返回了无法识别的响应。") }
+        let data = result.0
+        guard let http = result.1 as? HTTPURLResponse else { throw AIPlanError("服务商返回了无法识别的响应。") }
         guard (200..<300).contains(http.statusCode) else {
             throw HTTPFailure(status: http.statusCode, message: serverMessage(data))
         }
