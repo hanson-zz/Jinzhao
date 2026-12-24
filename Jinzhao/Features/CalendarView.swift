@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 日历页：月视图（农历/节气/休班 + 日程圆点）+ 选中日的日程列表 + 新建日程（写入苹果日历）
+/// 日历页：月 / 周 / 4 天 / 3 天 / 2 天 / 日 六种视图
+/// 月视图：农历/节气/休班 + 日程圆点 + 选中日列表；时间视图：日程 + 今朝任务时间块，可拖任务排期
 struct CalendarView: View {
     @EnvironmentObject private var calendar: CalendarService
     @Environment(\.holidayService) private var holidays
@@ -8,12 +9,66 @@ struct CalendarView: View {
     @State private var monthAnchor: Date = Date()
     @State private var selectedDay: Date = Date()
     @State private var showingNewEvent = false
+    @AppStorage("jinzhao.calendarMode") private var modeRaw = ViewMode.week.rawValue
+
+    enum ViewMode: String, CaseIterable {
+        case day = "日", two = "2 天", three = "3 天", four = "4 天", week = "周", month = "月"
+
+        /// 多日视图显示的天数（周 / 月不在此列）
+        var dayCount: Int? {
+            switch self {
+            case .day: return 1
+            case .two: return 2
+            case .three: return 3
+            case .four: return 4
+            case .week, .month: return nil
+            }
+        }
+    }
+
+    private var mode: ViewMode { ViewMode(rawValue: modeRaw) ?? .week }
+
+    /// 时间视图显示的日期：周视图从周一开始（国内习惯）
+    private var gridDays: [Date] {
+        let start = cal.startOfDay(for: selectedDay)
+        switch mode {
+        case .day, .two, .three, .four:
+            let n = mode.dayCount ?? 1
+            return (0..<n).compactMap { cal.date(byAdding: .day, value: $0, to: start) }
+        case .week, .month:
+            let w = cal.component(.weekday, from: start)
+            let back = (w + 5) % 7
+            let monday = cal.date(byAdding: .day, value: -back, to: start) ?? start
+            return (0..<7).compactMap { cal.date(byAdding: .day, value: $0, to: monday) }
+        }
+    }
+
+    private var rangeTitle: String {
+        let f = L10n.formatter(zh: "yyyy年M月d日", en: "MMM d, yyyy")
+        switch mode {
+        case .month:
+            return monthTitle
+        case .day:
+            return f.string(from: selectedDay)
+        default:
+            guard let a = gridDays.first, let b = gridDays.last else { return monthTitle }
+            let sameMonth = cal.component(.month, from: a) == cal.component(.month, from: b)
+            if L10n.isEnglish {
+                // 英文：Dec 22 – 28, 2026 / Dec 29, 2026 – Jan 4, 2027
+                let sameYear = cal.component(.year, from: a) == cal.component(.year, from: b)
+                let head = L10n.format(a, zh: "", en: sameYear ? "MMM d" : "MMM d, yyyy")
+                let tail = L10n.format(b, zh: "", en: sameMonth && sameYear ? "d, yyyy" : "MMM d, yyyy")
+                return "\(head) – \(tail)"
+            }
+            let g = L10n.formatter(zh: sameMonth ? "d日" : "M月d日", en: "MMM d")
+            return "\(f.string(from: a)) – \(g.string(from: b))"
+        }
+    }
 
     private var cal: Calendar { Calendar(identifier: .gregorian) }
 
     private var monthTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月"
-        return f.string(from: monthAnchor)
+        L10n.format(monthAnchor, zh: "yyyy年M月", en: "MMMM yyyy")
     }
 
     private var cells: [Date?] {
@@ -31,12 +86,24 @@ struct CalendarView: View {
         SolidCard {
             VStack(alignment: .leading, spacing: 14) {
                 header
-                if calendar.authState == .authorized {
-                    weekdayRow
-                    monthGrid
-                    dayDetail
+                if mode == .month {
+                    if calendar.authState == .authorized {
+                        ScrollView {
+                            VStack(alignment: .leading, spacing: 14) {
+                                weekdayRow
+                                monthGrid
+                                dayDetail
+                            }
+                        }
+                    } else {
+                        authPrompt
+                    }
                 } else {
-                    authPrompt
+                    if calendar.authState != .authorized { authBanner }
+                    HStack(alignment: .top, spacing: 12) {
+                        TimeGridView(days: gridDays)
+                        UnscheduledTray()
+                    }
                 }
             }
             .padding(20)
@@ -52,21 +119,60 @@ struct CalendarView: View {
 
     private var header: some View {
         HStack {
-            Text(monthTitle).font(.system(size: 22, weight: .bold))
+            Text(rangeTitle).font(.system(size: 22, weight: .bold))
+                .lineLimit(1).minimumScaleFactor(0.7)
             Spacer()
-            Button { shiftMonth(-1) } label: { Image(systemName: "chevron.left") }
+            Picker("视图", selection: $modeRaw) {
+                ForEach(ViewMode.allCases, id: \.self) { m in
+                    Text(LocalizedStringKey(m.rawValue)).tag(m.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .frame(width: 300)
+            Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                 .glassButton().controlSize(.small)
             Button("今天") {
                 monthAnchor = Date()
                 selectedDay = Date()
             }
             .glassButton().controlSize(.small)
-            Button { shiftMonth(1) } label: { Image(systemName: "chevron.right") }
+            Button { shift(1) } label: { Image(systemName: "chevron.right") }
                 .glassButton().controlSize(.small)
             Button("+ 新建日程") { showingNewEvent = true }
                 .glassButton().controlSize(.small)
                 .disabled(calendar.authState != .authorized)
         }
+    }
+
+    private func shift(_ delta: Int) {
+        switch mode {
+        case .month: shiftMonth(delta)
+        case .day, .two, .three, .four: move(days: delta * (mode.dayCount ?? 1))
+        case .week: move(days: delta * 7)
+        }
+    }
+
+    private func move(days: Int) {
+        if let d = cal.date(byAdding: .day, value: days, to: selectedDay) {
+            selectedDay = d
+            monthAnchor = d
+        }
+    }
+
+    private var authBanner: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "calendar.badge.exclamationmark").foregroundStyle(JZ.warm)
+            Text("还没连接苹果日历，这里先只显示今朝任务。").font(.callout)
+            Spacer()
+            if calendar.authState == .denied {
+                Button("打开系统设置") { calendar.openPrivacySettings() }.glassButton().controlSize(.small)
+            } else {
+                Button("连接日历") { Task { await calendar.requestAccess() } }.glassButton().controlSize(.small)
+            }
+        }
+        .padding(10)
+        .background(JZ.warm.opacity(0.08), in: RoundedRectangle(cornerRadius: JZ.radiusS))
     }
 
     private func shiftMonth(_ delta: Int) {
@@ -77,8 +183,8 @@ struct CalendarView: View {
 
     private var weekdayRow: some View {
         HStack {
-            ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) {
-                Text("周\($0)").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            ForEach(Array(L10n.weekdayShort.enumerated()), id: \.offset) { _, name in
+                Text(verbatim: name).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
         }
     }
@@ -111,8 +217,9 @@ struct CalendarView: View {
                         .background(isWorkBadge(badge) ? JZ.warm : JZ.success, in: Capsule())
                 }
             }
-            Text(SolarTermTable.term(on: day) ?? LunarCalendar.info(for: day).dayText)
+            Text(L10n.daySubtitle(day))
                 .font(.system(size: 9))
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(isSelected || isToday ? .white.opacity(0.85) : .secondary)
             HStack(spacing: 2) {
                 ForEach(dayEvents.prefix(3)) { e in
@@ -126,6 +233,7 @@ struct CalendarView: View {
         .background(isSelected ? JZ.accent : (isToday ? JZ.accent.opacity(0.35) : JZ.innerFill),
                     in: RoundedRectangle(cornerRadius: 9))
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) { selectedDay = day; modeRaw = ViewMode.day.rawValue }
         .onTapGesture { selectedDay = day }
     }
 
@@ -157,7 +265,7 @@ struct CalendarView: View {
             }
             ForEach(dayEvents) { e in
                 HStack(spacing: 10) {
-                    Text(e.isAllDay ? "全天" : timeText(e.start))
+                    Text(e.isAllDay ? String(localized: "全天") : timeText(e.start))
                         .font(.callout.weight(.medium))
                         .frame(width: 46, alignment: .leading)
                     Rectangle().fill(dotColor(e.colorName)).frame(width: 3).clipShape(Capsule())
@@ -180,9 +288,8 @@ struct CalendarView: View {
     }
 
     private func dayTitle(_ day: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 EEEE"
         let lunar = LunarCalendar.info(for: day)
-        return "\(f.string(from: day)) · 农历\(lunar.shortText)"
+        return "\(L10n.format(day, zh: "M月d日 EEEE", en: "EEEE, MMM d")) · \(L10n.lunarPrefix)\(lunar.shortText)"
     }
 
     private func timeText(_ d: Date) -> String {
@@ -239,7 +346,7 @@ struct NewEventSheet: View {
                 Button("取消") { dismiss() }
                     .glassButton()
                 Button("保存到苹果日历") {
-                    if calendar.createEvent(title: title.isEmpty ? "（无标题）" : title,
+                    if calendar.createEvent(title: title.isEmpty ? String(localized: "（无标题）") : title,
                                             start: start, end: end,
                                             location: location.isEmpty ? nil : location) {
                         dismiss()

@@ -6,11 +6,14 @@ struct ShellView: View {
     let today: Date
     @State private var selection: Section = .today
     @State private var searchText = ""
+    /// 今天页正在看的日子（nil = 今天）；日期条和右栏小日历共用
+    @State private var focusDay: Date?
     @AppStorage(AppearanceSetting.storageKey) private var appearanceRaw: String = AppearanceSetting.system.rawValue
     @State private var showAbout = false
     @State private var showSettings = false
     @Environment(\.openWindow) private var openWindow
     @FocusState private var searchFocused: Bool
+    @EnvironmentObject private var store: DataStore
 
     enum Section: String, CaseIterable {
         case today = "今天"
@@ -43,7 +46,7 @@ struct ShellView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .layoutPriority(0) // 窗口拉窄时只有中间栏变窄，右栏不溢出
                 .transition(.opacity)
-            InboxRailView(today: today)
+            InboxRailView(today: today, focusDay: $focusDay) { selection = .today }
                 .frame(width: 272)
                 .layoutPriority(2)
         }
@@ -51,7 +54,10 @@ struct ShellView: View {
         .padding(10) // 统一较窄的分栏间距，避免中栏像独立浮窗
         .background(WindowBackdrop())
         .animation(.easeInOut(duration: 0.18), value: selection)
-        .onAppear { JZGlobalHotkey.shared.install() }
+        .onAppear {
+            JZGlobalHotkey.shared.install()
+            AppearanceManager.shared.start()
+        }
         .toolbar {
             // 搜索框挪到工具栏（原在侧边栏里）
             ToolbarItem(placement: .navigation) {
@@ -61,7 +67,12 @@ struct ShellView: View {
                         .textFieldStyle(.plain)
                         .focused($searchFocused)
                         .frame(width: 170)
-                        .onSubmit { selection = .tasks }
+                        .onSubmit {
+                            // 工具栏搜索：回车打开快速启动器并带上关键词
+                            UserDefaults.standard.set(searchText, forKey: "jinzhao.launcherSeed")
+                            searchText = ""
+                            openWindow(id: "quick-launcher")
+                        }
                     Text("⌘K").font(.jzCaption).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 10).padding(.vertical, 5)
@@ -78,9 +89,10 @@ struct ShellView: View {
             // 新建按钮挪到工具栏：玻璃样式，不抢日期条「今天」的蓝色焦点
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("新建任务") { selection = .tasks }
-                    Button("新建日程") { selection = .calendar }
-                    Button("去收件箱随手记") { selection = .today }
+                    Button("新建任务") { NotificationCenter.default.post(name: .jinzhaoNewTask, object: nil) }
+                    Button("新建日程") { NotificationCenter.default.post(name: .jinzhaoNewEvent, object: nil) }
+                    Button("新建笔记") { NotificationCenter.default.post(name: .jinzhaoNewNote, object: nil) }
+                    Button("随手记到收件箱") { NotificationCenter.default.post(name: .jinzhaoQuickCapture, object: nil) }
                 } label: {
                     Label("新建", systemImage: "plus")
                 }
@@ -88,6 +100,7 @@ struct ShellView: View {
             }
         }
         .preferredColorScheme((AppearanceSetting(rawValue: appearanceRaw) ?? .system).colorScheme)
+        .tint(JZ.accent)
         // 菜单栏命令接线（命令在 JinzhaoApp 的 .commands 里定义）
         .onReceive(NotificationCenter.default.publisher(for: .jinzhaoSwitchSection)) { note in
             if let name = note.object as? String, let s = Section(rawValue: name) { selection = s }
@@ -104,6 +117,16 @@ struct ShellView: View {
                 NotificationCenter.default.post(name: .jinzhaoOpenNewEvent, object: nil)
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: .jinzhaoNewNote)) { _ in
+            let id = store.addNote()
+            selection = .notes
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                NotificationCenter.default.post(name: .jinzhaoOpenNote, object: id)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .jinzhaoOpenNote)) { _ in
+            if selection != .notes { selection = .notes }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .jinzhaoQuickLaunch)) { _ in
             openWindow(id: "quick-launcher")
         }
@@ -119,15 +142,19 @@ struct ShellView: View {
     @ViewBuilder private var center: some View {
         switch selection {
         case .today:
-            TodayView(date: today)
+            TodayView(today: today, selectedDay: $focusDay)
         case .upcoming:
             UpcomingView()
         case .calendar:
             CalendarView()
         case .tasks:
             TasksView()
-        default:
-            PlaceholderView(section: selection)
+        case .notes:
+            NotesView()
+        case .habits:
+            HabitsView()
+        case .inbox:
+            InboxPageView(selection: $selection)
         }
     }
 }
@@ -211,29 +238,108 @@ struct AboutView: View {
     }
 }
 
-/// 设置（菜单栏「今朝 → 设置…」⌘,）：先落外观一项，与「前往」菜单共用同一设置
+/// 设置（菜单栏「今朝 → 设置…」⌘,）：分页 —— 通用 / 任务同步 / 数据与备份 / AI 规划 / 更新
 struct SettingsView: View {
-    @AppStorage(AppearanceSetting.storageKey) private var appearanceRaw: String = AppearanceSetting.system.rawValue
-    @AppStorage("jinzhao.taskCalendarSyncMode") private var taskCalendarSyncMode = "manual"
-    @EnvironmentObject private var calendar: CalendarService
     @Environment(\.dismiss) private var dismiss
+    @State private var tab = "general"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("设置").font(.jzTitle)
+                Spacer()
+                Button("完成") { dismiss() }
+                    .glassButton(prominent: true)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding([.horizontal, .top], JZ.spaceL)
+            .padding(.bottom, JZ.spaceS)
+            Picker("", selection: $tab) {
+                Text("通用").tag("general")
+                Text("任务同步").tag("sync")
+                Text("数据与备份").tag("data")
+                Text("AI 规划").tag("ai")
+                Text("更新").tag("update")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, JZ.spaceL)
+            Divider().padding(.top, JZ.spaceS)
+            ScrollView {
+                VStack(alignment: .leading, spacing: JZ.spaceM) {
+                    switch tab {
+                    case "sync": TaskSyncSettingsSection()
+                    case "data": DataSettingsSection()
+                    case "ai": AISettingsSection()
+                    case "update": UpdateSettingsSection()
+                    default: GeneralSettingsSection()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(JZ.spaceL)
+            }
+        }
+        .frame(width: 560, height: 560)
+    }
+}
+
+/// 设置 · 通用：外观、语言
+struct GeneralSettingsSection: View {
+    @AppStorage(AppearanceSetting.storageKey) private var appearanceRaw: String = AppearanceSetting.system.rawValue
+    @AppStorage(LanguageSetting.storageKey) private var languageRaw = LanguageSetting.system.rawValue
+    @State private var showRestart = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: JZ.spaceM) {
-            Text("设置").font(.jzTitle)
             HStack {
                 Text("外观").font(.jzBody)
                 Spacer()
                 Picker("", selection: $appearanceRaw) {
                     ForEach(AppearanceSetting.allCases, id: \.self) { s in
-                        Text(s.rawValue).tag(s.rawValue)
+                        Text(LocalizedStringKey(s.rawValue)).tag(s.rawValue)
                     }
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
                 .frame(width: 250)
             }
-            Divider()
+            Text("图标会跟着外观一起切换：浅色是睁眼的朝朝，深色是闭眼的朝朝。")
+                .font(.jzCaption).foregroundStyle(.secondary)
+            HStack {
+                Text("语言").font(.jzBody)
+                Spacer()
+                Picker("", selection: Binding(get: { languageRaw }, set: { v in
+                    guard v != languageRaw else { return }
+                    languageRaw = v
+                    (LanguageSetting(rawValue: v) ?? .system).applyForNextLaunch()
+                    showRestart = true
+                })) {
+                    ForEach(LanguageSetting.allCases, id: \.self) { l in
+                        Text(LocalizedStringKey(l.rawValue)).tag(l.rawValue)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .frame(width: 250)
+            }
+            if showRestart {
+                HStack {
+                    Text("重启今朝后生效").font(.jzCaption).foregroundStyle(JZ.warm)
+                    Spacer()
+                    Button("立即重启") { LanguageSetting.relaunch() }.glassButton().controlSize(.small)
+                }
+            }
+        }
+    }
+}
+
+/// 设置 · 任务同步（苹果日历）
+struct TaskSyncSettingsSection: View {
+    @AppStorage("jinzhao.taskCalendarSyncMode") private var taskCalendarSyncMode = "manual"
+    @EnvironmentObject private var calendar: CalendarService
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: JZ.spaceM) {
             Text("任务同步").font(.jzSection)
             HStack {
                 Text("同步目标").font(.jzBody)
@@ -270,17 +376,6 @@ struct SettingsView: View {
             Text("在「任务」页为任务设置截止日期后，点击任务右侧的日历按钮才会写入苹果日历。每项任务关联同一个日程；完成或删除今朝任务不会自动删除日历事件。")
                 .font(.jzCaption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Text("数据保存在本机（~/Library/Application Support/Jinzhao），不联网上传，断网可用。")
-                .font(.jzCaption).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("完成") { dismiss() }
-                    .glassButton(prominent: true)
-                    .keyboardShortcut(.defaultAction)
-            }
         }
-        .padding(JZ.spaceL)
-        .frame(width: 460)
     }
 }

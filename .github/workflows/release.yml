@@ -53,14 +53,16 @@ jobs:
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/Holidays"
           cp ".build/apple/Products/Release/Jinzhao" "$APP/Contents/MacOS/Jinzhao"
           cp Jinzhao/Resources/Holidays/*.json "$APP/Contents/Resources/Holidays/"
-          # 在云端从矢量源重建浅/深图标：适配 16–1024px，避免 Dock 中缩放模糊
-          swift Tools/render_app_icon.swift
+          # 图标：用仓库里的「朝朝」定稿 PNG（浅色睁眼 / 深色闭眼），不再用代码渲染覆盖
+          mkdir -p "$APP/Contents/Resources/DockIcons"
+          cp Jinzhao/Resources/DockIcons/*.png "$APP/Contents/Resources/DockIcons/"
           # 应用图标（浅/深双外观）编译进 Assets.car
           xcrun actool Assets.xcassets --compile "$APP/Contents/Resources" --platform macosx --target-device mac --minimum-deployment-target 26.0 --app-icon AppIcon --output-partial-info-plist /tmp/assets-info.plist 2>&1 | tee -a build.log
           # 声明本地化（中/英）：系统菜单显示中文
           mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lproj"
           printf '/* Jinzhao zh-Hans */\n' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
-          printf '/* Jinzhao en */\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+          cp Jinzhao/Resources/Localization/en.lproj/InfoPlist.strings "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+          cp Jinzhao/Resources/Localization/en.lproj/Localizable.strings "$APP/Contents/Resources/en.lproj/Localizable.strings"
           cat > "$APP/Contents/Info.plist" << PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -68,7 +70,7 @@ jobs:
           <dict>
             <key>CFBundleName</key><string>今朝</string>
             <key>CFBundleDisplayName</key><string>今朝</string>
-            <key>CFBundleIdentifier</key><string>app.jinzhao.dev</string>
+            <key>CFBundleIdentifier</key><string>app.jinzhao</string>
             <key>CFBundleExecutable</key><string>Jinzhao</string>
             <key>CFBundlePackageType</key><string>APPL</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
@@ -80,9 +82,18 @@ jobs:
             <key>LSMinimumSystemVersion</key><string>26.0</string>
             <key>NSCalendarsFullAccessUsageDescription</key><string>今朝需要完整访问你的日历，把日程和任务放在一起显示，也能帮你新建日程。</string>
             <key>NSRemindersFullAccessUsageDescription</key><string>今朝可以把提醒事项和日程、任务放在一起显示。</string>
+            <key>SUFeedURL</key><string>https://hanson-zz.github.io/Jinzhao/appcast.xml</string>
+            <key>SUPublicEDKey</key><string>7yIkkf2Le/e8aLQMF3uGEuSAeEMXArE5uIlbPpTZTDc=</string>
+            <key>SUEnableAutomaticChecks</key><true/>
           </dict>
           </plist>
           PLIST
+          # Sparkle.framework 拷进 Contents/Frameworks（ditto 保留符号链接）
+          SPARKLE_FW=$(find .build/apple/Products/Release .build/artifacts -type d -name Sparkle.framework -prune 2>/dev/null | head -1)
+          if [ -z "$SPARKLE_FW" ]; then echo "::error::找不到 Sparkle.framework"; exit 1; fi
+          mkdir -p "$APP/Contents/Frameworks"
+          ditto "$SPARKLE_FW" "$APP/Contents/Frameworks/Sparkle.framework"
+          otool -L "$APP/Contents/MacOS/Jinzhao" | tee -a build.log
           # ad-hoc 签名（未购开发者证书时的发布方式，说明文件里教用户放行）
           codesign --force --deep --sign - "$APP"
           codesign --verify --verbose=2 "$APP" 2>&1 | tee -a build.log
@@ -107,9 +118,84 @@ jobs:
           VERSION: ${{ steps.ver.outputs.version }}
           TAG: ${{ steps.ver.outputs.tag }}
         run: |
-          gh release create "$TAG" --title "今朝 $VERSION 公测版" --notes-file RELEASE_NOTES.md 2>/dev/null \
-            || gh release edit "$TAG" --title "今朝 $VERSION 公测版" --notes-file RELEASE_NOTES.md
+          # 版本号含 beta 才标「公测版」
+          case "$VERSION" in
+            *beta*) TITLE="今朝 $VERSION 公测版" ;;
+            *) TITLE="今朝 $VERSION" ;;
+          esac
+          gh release create "$TAG" --title "$TITLE" --notes-file RELEASE_NOTES.md 2>/dev/null \
+            || gh release edit "$TAG" --title "$TITLE" --notes-file RELEASE_NOTES.md
           gh release upload "$TAG" "Jinzhao-${VERSION}.dmg" "Jinzhao-${VERSION}.dmg.sha256" --clobber
+
+      # Sparkle 自动更新：用 EdDSA 私钥（仓库 Secret，绝不入库）给 DMG 签名，生成 appcast.xml 推到 gh-pages
+      - name: Sign DMG & publish appcast (Sparkle)
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ -z "$SPARKLE_ED_PRIVATE_KEY" ]; then
+            echo "未配置 SPARKLE_ED_PRIVATE_KEY，跳过 Sparkle 签名与 appcast 发布"
+            exit 0
+          fi
+          DMG="Jinzhao-${VERSION}.dmg"
+          # 与 SPM 解析出的同一版本 Sparkle 的发布包里取 sign_update
+          SPV=$(python3 -c 'import json;d=json.load(open("Package.resolved"));p=d.get("pins") or d.get("object",{}).get("pins",[]);print(next(x["state"]["version"] for x in p if "sparkle" in (x.get("identity") or x.get("package","")).lower()))')
+          echo "Sparkle 版本：$SPV"
+          TOOLS=$(mktemp -d)
+          curl -fsSL "https://github.com/sparkle-project/Sparkle/releases/download/${SPV}/Sparkle-${SPV}.tar.xz" -o "$TOOLS/sparkle.tar.xz"
+          tar -xJf "$TOOLS/sparkle.tar.xz" -C "$TOOLS"
+          KEYFILE=$(mktemp)
+          trap 'rm -f "$KEYFILE"' EXIT
+          chmod 600 "$KEYFILE"
+          printf '%s' "$SPARKLE_ED_PRIVATE_KEY" > "$KEYFILE"
+          SIG_OUT=$("$TOOLS/bin/sign_update" --ed-key-file "$KEYFILE" "$DMG")
+          rm -f "$KEYFILE"
+          ED_SIG=$(echo "$SIG_OUT" | sed -n 's/.*sparkle:edSignature="\([^"]*\)".*/\1/p')
+          LEN=$(echo "$SIG_OUT" | sed -n 's/.*length="\([0-9]*\)".*/\1/p')
+          if [ -z "$ED_SIG" ] || [ -z "$LEN" ]; then echo "::error::sign_update 输出无法解析"; exit 1; fi
+          PUBDATE=$(LC_ALL=C date -u "+%a, %d %b %Y %H:%M:%S +0000")
+          cat > appcast.xml << XML
+          <?xml version="1.0" encoding="utf-8"?>
+          <rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <channel>
+              <title>今朝</title>
+              <link>https://hanson-zz.github.io/Jinzhao/appcast.xml</link>
+              <language>zh-Hans</language>
+              <item>
+                <title>今朝 ${VERSION}</title>
+                <pubDate>${PUBDATE}</pubDate>
+                <sparkle:version>${BUILD_NUMBER}</sparkle:version>
+                <sparkle:shortVersionString>${VERSION}</sparkle:shortVersionString>
+                <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+                <sparkle:releaseNotesLink>https://github.com/${REPO}/releases/tag/v${VERSION}</sparkle:releaseNotesLink>
+                <enclosure url="https://github.com/hanson-zz/Jinzhao/releases/download/v${VERSION}/Jinzhao-${VERSION}.dmg" length="${LEN}" type="application/octet-stream" sparkle:edSignature="${ED_SIG}"/>
+              </item>
+            </channel>
+          </rss>
+          XML
+          cat appcast.xml
+          REMOTE="https://x-access-token:${GH_TOKEN}@github.com/${REPO}.git"
+          if ! git ls-remote --exit-code --heads "$REMOTE" gh-pages > /dev/null 2>&1; then
+            echo "gh-pages 分支不存在，跳过 appcast 推送（请先启用 GitHub Pages 的 gh-pages 分支）"
+            exit 0
+          fi
+          PAGES=$(mktemp -d)
+          git clone -q --depth 1 --branch gh-pages "$REMOTE" "$PAGES"
+          cp appcast.xml "$PAGES/appcast.xml"
+          cd "$PAGES"
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add appcast.xml
+          if git diff --cached --quiet; then
+            echo "appcast.xml 无变化"
+          else
+            git commit -q -m "appcast: 今朝 ${VERSION} (${BUILD_NUMBER})"
+            git push -q origin HEAD:gh-pages
+            echo "已更新 gh-pages/appcast.xml"
+          fi
 
       # 国内镜像（可选）：在仓库 Secrets 里配好 R2_* 后自动同步，未配置时跳过
       - name: Sync DMG to Cloudflare R2 (optional)

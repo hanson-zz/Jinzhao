@@ -73,8 +73,13 @@ final class CalendarService: ObservableObject {
         events = fetched.map(CalendarService.map).sorted { $0.start < $1.start }
     }
 
+    /// 当天有交集的日程（修：跨天的全天日程，如三天出差，以前只在第一天显示）
     func events(on day: Date) -> [CalendarEventItem] {
-        events.filter { cal.isDate($0.start, inSameDayAs: day) }
+        let dayStart = cal.startOfDay(for: day)
+        guard let dayEnd = cal.date(byAdding: .day, value: 1, to: dayStart) else { return [] }
+        return events.filter { e in
+            e.start < dayEnd && max(e.end, e.start.addingTimeInterval(1)) > dayStart
+        }
     }
 
     // MARK: 写入
@@ -116,11 +121,11 @@ final class CalendarService: ObservableObject {
 
         var errorDescription: String? {
             switch self {
-            case .noPermission: return "请先在「日历」中授予今朝完整访问权限。"
-            case .noDueDate: return "请先为任务设置截止日期和时间，再手动同步。"
-            case .noWritableCalendar: return "苹果日历没有可写的默认日历，请在日历 App 设置默认日历。"
-            case .linkedEventMissing: return "此前同步的日历事件无法找到。为避免重复创建，请先检查苹果日历中的原事件。"
-            case .duplicateMarkers: return "检测到多个同一任务的日历事件。请先在苹果日历中检查重复事件，本次没有写入。"
+            case .noPermission: return String(localized: "请先在「日历」中授予今朝完整访问权限。")
+            case .noDueDate: return String(localized: "请先为任务设置截止日期和时间，再手动同步。")
+            case .noWritableCalendar: return String(localized: "苹果日历没有可写的默认日历，请在日历 App 设置默认日历。")
+            case .linkedEventMissing: return String(localized: "此前同步的日历事件无法找到。为避免重复创建，请先检查苹果日历中的原事件。")
+            case .duplicateMarkers: return String(localized: "检测到多个同一任务的日历事件。请先在苹果日历中检查重复事件，本次没有写入。")
             }
         }
     }
@@ -158,7 +163,7 @@ final class CalendarService: ObservableObject {
         if linked == nil {
             event.calendar = target
             event.url = markerURL
-            event.notes = "[\(marker)]\n创建自今朝任务；请在今朝中管理任务本身。"
+            event.notes = "[\(marker)]\n" + String(localized: "创建自今朝任务；请在今朝中管理任务本身。")
         }
 
         let start = due
@@ -196,8 +201,10 @@ final class CalendarService: ObservableObject {
     private static func map(_ event: EKEvent) -> CalendarEventItem {
         let meeting = MeetingDetector.detect(in: event)
         return CalendarEventItem(
-            id: event.eventIdentifier ?? UUID().uuidString,
-            title: event.title ?? "（无标题）",
+            // 重复日程的每一次 eventIdentifier 相同：加上开始时间，保证每一次都有唯一 ID
+            //（列表不串行，任务关联也只挂在这一次上）
+            id: (event.eventIdentifier ?? UUID().uuidString) + "@" + String(Int(event.startDate.timeIntervalSince1970)),
+            title: event.title ?? String(localized: "（无标题）"),
             start: event.startDate,
             end: event.endDate,
             isAllDay: event.isAllDay,
@@ -251,16 +258,16 @@ enum MeetingDetector {
             if let provider = provider(for: url) { return (provider, url) }
         }
         // 没有可入会链接时，识别服务商名称（如备注里只有腾讯会议号）
-        if joined.contains("腾讯会议") { return ("腾讯会议", nil) }
-        if joined.contains("飞书") || joined.contains("Feishu") { return ("飞书", nil) }
+        if joined.contains("腾讯会议") { return (String(localized: "腾讯会议"), nil) }
+        if joined.contains("飞书") || joined.contains("Feishu") { return (String(localized: "飞书"), nil) }
         if joined.contains("Zoom") { return ("Zoom", nil) }
         return nil
     }
 
     private static func provider(for url: URL) -> String? {
         let host = (url.host ?? "").lowercased()
-        if host.contains("meeting.tencent.com") || host.contains("wemeet") { return "腾讯会议" }
-        if host.contains("feishu") || host.contains("larksuite") || host.contains("lark") { return "飞书" }
+        if host.contains("meeting.tencent.com") || host.contains("wemeet") { return String(localized: "腾讯会议") }
+        if host.contains("feishu") || host.contains("larksuite") || host.contains("lark") { return String(localized: "飞书") }
         if host.contains("zoom.us") || host.contains("zoom.com") { return "Zoom" }
         if host.contains("teams.microsoft") || host.contains("teams.live") { return "Microsoft Teams" }
         if host.contains("meet.google") { return "Google Meet" }

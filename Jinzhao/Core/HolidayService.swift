@@ -24,8 +24,8 @@ enum DayBadge: Equatable {
 
     var text: String? {
         switch self {
-        case .off: return "休"
-        case .work: return "班"
+        case .off: return String(localized: "休")
+        case .work: return String(localized: "班")
         case .none: return nil
         }
     }

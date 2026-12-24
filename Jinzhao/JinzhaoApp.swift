@@ -11,6 +11,10 @@ struct JinzhaoApp: App {
     private let holidayUpdater: HolidayUpdater
 
     init() {
+        // 正式 Bundle ID（app.jinzhao）首次启动：把旧 app.jinzhao.dev 的设置搬过来
+        LegacyMigration.runIfNeeded()
+        // 启动 Sparkle 自动更新
+        _ = AppUpdater.shared
         // 关掉窗口标签页功能：「显示」菜单里的「显示标签页栏」等用不到的系统项随之消失
         NSWindow.allowsAutomaticWindowTabbing = false
         // 节假日更新接上：缓存目录合并优先于内置数据；启动时静默拉当年+次年，
@@ -53,6 +57,9 @@ struct JinzhaoApp: App {
             CommandGroup(replacing: .appInfo) {
                 Button("关于今朝") { post(.jinzhaoShowAbout) }
             }
+            CommandGroup(after: .appInfo) {
+                CheckForUpdatesMenuButton()
+            }
             CommandGroup(replacing: .appSettings) {
                 Button("设置…") { post(.jinzhaoShowSettings) }
                     .keyboardShortcut(",", modifiers: .command)
@@ -63,6 +70,7 @@ struct JinzhaoApp: App {
                     .keyboardShortcut("n", modifiers: .command)
                 Button("新建任务") { post(.jinzhaoNewTask) }
                 Button("新建日程") { post(.jinzhaoNewEvent) }
+                Button("新建笔记") { post(.jinzhaoNewNote) }
                 Divider()
                 Button("快速启动") { post(.jinzhaoQuickLaunch) }
                     .keyboardShortcut("k", modifiers: .command)
@@ -72,7 +80,7 @@ struct JinzhaoApp: App {
             // 前往菜单：栏目切换（⌘1–⌘7）+ 外观（系统「显示」菜单保持原样，不重名）
             CommandMenu("前往") {
                 ForEach(Array(ShellView.Section.allCases.enumerated()), id: \.element) { index, section in
-                    Button(section.rawValue) { post(.jinzhaoSwitchSection, object: section.rawValue) }
+                    Button(section.localizedTitle) { post(.jinzhaoSwitchSection, object: section.rawValue) }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                 }
                 Divider()
@@ -81,9 +89,9 @@ struct JinzhaoApp: App {
                         appearanceRaw = setting.rawValue
                     } label: {
                         if appearanceRaw == setting.rawValue {
-                            Label(setting.rawValue, systemImage: "checkmark")
+                            Label(setting.localizedTitle, systemImage: "checkmark")
                         } else {
-                            Text(setting.rawValue)
+                            Text(setting.localizedTitle)
                         }
                     }
                 }
@@ -110,8 +118,8 @@ struct JinzhaoApp: App {
         center.requestAuthorization(options: [.alert]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "今朝"
-            content.body = "\(year) 年放假安排已公布，日历上的休/班标记已自动更新。"
+            content.title = String(localized: "今朝")
+            content.body = String(localized: "\(String(year)) 年放假安排已公布，日历上的休/班标记已自动更新。")
             let request = UNNotificationRequest(identifier: "holiday-\(year)",
                                                 content: content, trigger: nil)
             center.add(request)
@@ -130,6 +138,8 @@ extension Notification.Name {
     static let jinzhaoShowAbout = Notification.Name("jinzhao.showAbout")
     static let jinzhaoShowSettings = Notification.Name("jinzhao.showSettings")
     static let jinzhaoShowFloatingToday = Notification.Name("jinzhao.showFloatingToday")
+    static let jinzhaoNewNote = Notification.Name("jinzhao.newNote")             // 新建笔记并打开
+    static let jinzhaoOpenNote = Notification.Name("jinzhao.openNote")           // object = 笔记 UUID
 }
 
 // MARK: - HolidayService 注入
