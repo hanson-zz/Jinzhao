@@ -333,3 +333,8 @@
 "为了不丢数据，请等 iCloud 云盘下载完成后再关闭。" = "To avoid losing data, wait for iCloud Drive to finish downloading before turning this off.";
 "复制回本机失败" = "Couldn’t Copy Back to This Mac";
 "已切回本机存储，iCloud 云盘里的那份保留不动。" = "Switched back to this Mac. The copy in iCloud Drive is left untouched.";
+"检查更新…" = "Check for Updates…";
+"软件更新" = "Software Update";
+"自动检查更新" = "Automatically check for updates";
+"立即检查更新" = "Check Now";
+"当前版本 %@" = "Current version %@";
