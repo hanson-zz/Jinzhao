@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy — Jinzhao (今朝)</title>
+<meta name="description" content="Jinzhao privacy notice: your data stays on your Mac. No account, no server, no analytics.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<link rel="alternate" hreflang="zh-CN" href="../privacy.html">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="./">
+      <picture>
+        <source srcset="../assets/dock-dark.png" media="(prefers-color-scheme: dark)">
+        <img src="../assets/dock-light.png" alt="" width="28" height="28">
+      </picture>
+      Jinzhao
+    </a>
+    <nav class="nav-links">
+      <a class="hide-sm" href="./">Home</a>
+      <a class="hide-sm" href="https://github.com/hanson-zz/Jinzhao/releases/latest">Download</a>
+      <a class="lang" href="../privacy.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+    </nav>
+  </div>
+</header>
+
+<main class="doc">
+  <div class="wrap narrow">
+    <h1>Privacy</h1>
+    <p class="date">Last updated: December 24, 2026</p>
+
+    <div class="summary">
+      <p><strong>In short:</strong> your events, tasks, notes and habits stay on your own Mac. Jinzhao has no account and no server, collects no analytics or crash data, and never uploads your content anywhere.</p>
+    </div>
+
+    <h2>Where your data lives</h2>
+    <p>Everything Jinzhao stores is kept locally on your Mac:</p>
+    <pre><code>~/Library/Application Support/Jinzhao</code></pre>
+    <p>The app works fully offline.</p>
+
+    <h2>What Jinzhao doesn't do</h2>
+    <ul>
+      <li>No account — nothing to sign up for or log in to.</li>
+      <li>No server of our own — your content never passes through us.</li>
+      <li>No analytics, usage tracking or crash reporting, and no third-party analytics or ad SDKs.</li>
+    </ul>
+
+    <h2>When Jinzhao uses the network</h2>
+    <p>Only in these cases; the last two happen only if you turn them on:</p>
+    <ul>
+      <li><strong>Holiday data updates:</strong> downloads public holiday and make-up workday data from public mirrors such as GitHub and jsDelivr. Download only; nothing is uploaded.</li>
+      <li><strong>App update checks:</strong> reads the public appcast.xml on hanson-zz.github.io to see whether a new version is available.</li>
+      <li><strong>AI daily plan (opt-in):</strong> sends only the <strong>titles</strong> of that day's tasks and events to the AI provider you chose and entered your own key for. Your API key is stored in your Mac's Keychain. That provider's privacy policy applies to what it receives.</li>
+      <li><strong>iCloud Drive sync (opt-in):</strong> sync files travel between your devices through Apple's iCloud Drive; Jinzhao cannot see them.</li>
+    </ul>
+
+    <h2>Apple Calendar access</h2>
+    <p>If you grant calendar access, Jinzhao reads and writes Apple Calendar events locally on your Mac only and never sends calendar content anywhere. You can turn this off at any time in System Settings → Privacy &amp; Security → Calendars.</p>
+
+    <h2>Deleting your data</h2>
+    <ul>
+      <li>Quit Jinzhao and delete the folder <code>~/Library/Application Support/Jinzhao</code>. (In Finder, press <kbd>⇧</kbd><kbd>⌘</kbd><kbd>G</kbd> and paste the path to go there.)</li>
+      <li>If you used iCloud Drive sync, also delete the “今朝” folder in iCloud Drive.</li>
+      <li>If you entered an AI key, clear it in Jinzhao's settings or delete the entry in Keychain Access.</li>
+    </ul>
+
+    <h2>Contact</h2>
+    <p>Questions about privacy? Please open an issue on <a href="https://github.com/hanson-zz/Jinzhao/issues">GitHub Issues</a>.</p>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    <div class="links">
+      <a href="./">Home</a>
+      <a href="https://github.com/hanson-zz/Jinzhao">GitHub</a>
+      <a href="https://github.com/hanson-zz/Jinzhao/issues">Report an issue</a>
+      <a href="../privacy.html" hreflang="zh-CN" lang="zh-CN">中文</a>
+    </div>
+    <p>Holiday data from <a href="https://github.com/NateScarlet/holiday-cn">NateScarlet/holiday-cn</a> (MIT License). With thanks.</p>
+    <p>© 2026 Jinzhao (今朝)</p>
+  </div>
+</footer>
+
+</body>
+</html>
