@@ -44,12 +44,12 @@ struct SidebarView: View {
             VStack(alignment: .leading, spacing: 3) {
                 brandHeader
 
-                groupHeader("日程")
+                groupHeader(String(localized: "日程"))
                 navRow(.today)
                 navRow(.upcoming)
                 navRow(.calendar)
 
-                groupHeader("整理")
+                groupHeader(String(localized: "整理"))
                 navRow(.tasks)
                 navRow(.habits)
                 navRow(.notes)

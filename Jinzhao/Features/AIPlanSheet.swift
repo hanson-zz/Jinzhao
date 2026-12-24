@@ -27,10 +27,7 @@ struct AIPlanSheet: View {
     private var cal: Calendar { Calendar(identifier: .gregorian) }
 
     private var dayTitle: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEEE"
-        let base = f.string(from: day)
+        let base = L10n.format(day, zh: "M月d日 EEEE", en: "EEEE, MMM d")
         if cal.isDateInToday(day) { return String(localized: "今天") + " · " + base }
         if cal.isDateInTomorrow(day) { return String(localized: "明天") + " · " + base }
         return base
@@ -84,7 +81,7 @@ struct AIPlanSheet: View {
                 Image(systemName: "lock.shield").font(.jzCaption)
                 Text("数据只会发给你选择的 AI 服务商")
                 if configured {
-                    Text(verbatim: "（\(AISettings.provider.name) · \(AISettings.model(for: AISettings.provider))）")
+                    Text(verbatim: "（\(AISettings.provider.localizedName) · \(AISettings.model(for: AISettings.provider))）")
                 }
             }
             .font(.jzCaption).foregroundStyle(.secondary)

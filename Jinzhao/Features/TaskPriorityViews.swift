@@ -31,7 +31,7 @@ struct PriorityFlagMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("优先级：\(task.priorityLevel.short)")
+        .help("优先级：\(task.priorityLevel.localizedShort)")
     }
 }
 
@@ -161,9 +161,10 @@ struct EventTasksPopover: View {
     }
 
     private var timeText: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
-        if event.isAllDay { f.dateFormat = "M月d日 EEEE · 全天"; return f.string(from: event.start) }
-        f.dateFormat = "M月d日 EEEE HH:mm"
+        if event.isAllDay {
+            return L10n.format(event.start, zh: "M月d日 EEEE", en: "EEEE, MMM d") + " · " + String(localized: "全天")
+        }
+        let f = L10n.formatter(zh: "M月d日 EEEE HH:mm", en: "EEEE, MMM d HH:mm")
         let g = DateFormatter(); g.dateFormat = "HH:mm"
         return "\(f.string(from: event.start)) – \(g.string(from: event.end))"
     }

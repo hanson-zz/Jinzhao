@@ -59,10 +59,10 @@ struct TimeGridView: View {
             Text(TimeGridView.weekdayText(day))
                 .font(.system(size: 13, weight: isToday ? .semibold : .regular))
                 .foregroundStyle(tint)
-            Text("\(cal.component(.month, from: day))月\(cal.component(.day, from: day))日")
+            Text(verbatim: L10n.format(day, zh: "M月d日", en: "MMM d"))
                 .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(tint)
-            Text(term.map { "\(lunarLine) · \($0)" } ?? lunarLine)
+            Text(verbatim: term.map { "\(lunarLine) · \(L10n.tr($0))" } ?? lunarLine)
                 .font(.system(size: 10))
                 .foregroundStyle(isToday ? JZ.accent.opacity(0.85) : .secondary)
                 .lineLimit(1).minimumScaleFactor(0.8)
@@ -97,8 +97,7 @@ struct TimeGridView: View {
     }
 
     static func weekdayText(_ day: Date) -> String {
-        let names = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
-        return names[Calendar(identifier: .gregorian).component(.weekday, from: day) - 1]
+        L10n.weekdayShort[Calendar(identifier: .gregorian).component(.weekday, from: day) - 1]
     }
 
     static func isWork(_ badge: DayBadge) -> Bool {
@@ -444,7 +443,7 @@ private struct EntryBlock: View {
         .contextMenu {
             Menu("时长") {
                 ForEach([15, 30, 45, 60, 90, 120, 180], id: \.self) { m in
-                    Button(m < 60 ? "\(m) 分钟" : (m % 60 == 0 ? "\(m / 60) 小时" : "\(Double(m) / 60) 小时")) {
+                    Button(L10n.durationText(minutes: m)) {
                         store.updateTask(t.id) { $0.scheduledMinutes = m }
                     }
                 }
@@ -508,9 +507,7 @@ private struct TrayCard: View {
 
     private var estimate: String {
         let m = task.scheduledMinutes ?? 30
-        if m < 60 { return "预计 \(m) 分钟" }
-        if m % 60 == 0 { return "预计 \(m / 60) 小时" }
-        return String(format: "预计 %.1f 小时", Double(m) / 60)
+        return String(localized: "预计 \(L10n.durationText(minutes: m))")
     }
 
     var body: some View {
@@ -542,7 +539,7 @@ private struct TrayCard: View {
         .contextMenu {
             Menu("预计时长") {
                 ForEach([15, 30, 45, 60, 90, 120, 180], id: \.self) { m in
-                    Button(m < 60 ? "\(m) 分钟" : (m % 60 == 0 ? "\(m / 60) 小时" : "\(Double(m) / 60) 小时")) {
+                    Button(L10n.durationText(minutes: m)) {
                         store.updateTask(task.id) { $0.scheduledMinutes = m }
                     }
                 }

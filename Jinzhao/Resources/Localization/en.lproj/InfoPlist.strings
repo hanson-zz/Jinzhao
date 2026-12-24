@@ -1,0 +1,3 @@
+/* Jinzhao en: Info.plist strings */
+"NSCalendarsFullAccessUsageDescription" = "Jinzhao needs full access to your calendars to show events alongside your tasks and to create new events.";
+"NSRemindersFullAccessUsageDescription" = "Jinzhao can show your reminders alongside your events and tasks.";

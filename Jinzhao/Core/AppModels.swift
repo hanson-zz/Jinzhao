@@ -50,10 +50,10 @@ enum TaskPriority: Int, CaseIterable, Identifiable {
     var id: Int { rawValue }
     var label: String {
         switch self {
-        case .none: return "无优先级"
-        case .low: return "低优先级"
-        case .medium: return "中优先级"
-        case .high: return "高优先级"
+        case .none: return String(localized: "无优先级")
+        case .low: return String(localized: "低优先级")
+        case .medium: return String(localized: "中优先级")
+        case .high: return String(localized: "高优先级")
         }
     }
     var short: String {
@@ -64,6 +64,8 @@ enum TaskPriority: Int, CaseIterable, Identifiable {
         case .high: return "高"
         }
     }
+    /// 界面显示用的短名（short 本身保持中文，会作为数据发给 AI）
+    var localizedShort: String { L10n.tr(short) }
 }
 
 struct CalendarEventItem: Identifiable, Equatable {
@@ -122,7 +124,7 @@ struct NoteItem: Identifiable, Codable, Equatable {
     var plainText: String { blocks.map { $0.text }.joined(separator: "\n") }
     var preview: String {
         let t = blocks.map { $0.text.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
-        return t.isEmpty ? "空白笔记" : t
+        return t.isEmpty ? String(localized: "空白笔记") : t
     }
     var openTodoCount: Int { blocks.filter { $0.kind == .todo && !($0.isDone ?? false) }.count }
 }
@@ -132,15 +134,15 @@ struct NoteBlock: Identifiable, Codable, Equatable {
         case text, heading, bullet, todo, numbered, quote, image, table, divider
         var label: String {
             switch self {
-            case .text: return "正文"
-            case .heading: return "标题"
-            case .bullet: return "列表"
-            case .todo: return "待办"
-            case .numbered: return "编号列表"
-            case .quote: return "引用"
-            case .image: return "图片"
-            case .table: return "表格"
-            case .divider: return "分割线"
+            case .text: return String(localized: "正文")
+            case .heading: return String(localized: "标题#heading", defaultValue: "标题")
+            case .bullet: return String(localized: "列表")
+            case .todo: return String(localized: "待办")
+            case .numbered: return String(localized: "编号列表")
+            case .quote: return String(localized: "引用")
+            case .image: return String(localized: "图片")
+            case .table: return String(localized: "表格")
+            case .divider: return String(localized: "分割线")
             }
         }
         var symbol: String {

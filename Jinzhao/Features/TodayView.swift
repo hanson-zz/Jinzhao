@@ -24,10 +24,7 @@ struct TodayView: View {
     private var cal: Calendar { Calendar(identifier: .gregorian) }
 
     private var headerTitle: String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日 EEEE"
-        return f.string(from: date)
+        L10n.format(date, zh: "M月d日 EEEE", en: "EEEE, MMM d")
     }
 
     var body: some View {
@@ -196,9 +193,9 @@ struct TodayView: View {
         let unfinished = store.tasks.filter { !$0.isDone }.count
         let checked = store.habits.filter { $0.isComplete }.count
         return HStack(spacing: 18) {
-            overviewMetric("待办", value: "\(unfinished)", symbol: "checkmark.circle", color: JZ.accent)
-            overviewMetric("日程", value: "\(events)", symbol: "calendar", color: JZ.teal)
-            overviewMetric("习惯", value: "\(checked)/\(store.habits.count)", symbol: "circle.dotted.circle", color: JZ.warm)
+            overviewMetric(String(localized: "待办"), value: "\(unfinished)", symbol: "checkmark.circle", color: JZ.accent)
+            overviewMetric(String(localized: "日程"), value: "\(events)", symbol: "calendar", color: JZ.teal)
+            overviewMetric(String(localized: "习惯"), value: "\(checked)/\(store.habits.count)", symbol: "circle.dotted.circle", color: JZ.warm)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 4)
@@ -226,7 +223,7 @@ struct TodayView: View {
                     .font(.jzDisplay)
                 let lunar = LunarCalendar.info(for: date)
                 let term = SolarTermTable.term(on: date) ?? SolarTermTable.currentTerm(on: date) ?? ""
-                Text("农历\(lunar.shortText) · \(term) · \(lunar.ganzhiYear)\(lunar.zodiac)年")
+                Text(verbatim: Self.lunarHeaderLine(lunar, term: term))
                     .font(.callout).foregroundStyle(.secondary)
             }
             Spacer()
@@ -261,9 +258,21 @@ struct TodayView: View {
         }
     }
 
+    /// 「农历八月廿八 · 寒露 · 丙午马年」/ 英文「Lunar 八月廿八 · Cold Dew · Year of the Horse (丙午)」
+    private static func lunarHeaderLine(_ lunar: LunarInfo, term: String) -> String {
+        var parts: [String] = [L10n.lunarPrefix + lunar.shortText]
+        if !term.isEmpty { parts.append(L10n.termOrHoliday(term)) }
+        if L10n.isEnglish {
+            parts.append("Year of the " + L10n.tr(lunar.zodiac) + " (" + lunar.ganzhiYear + ")")
+        } else {
+            parts.append(lunar.ganzhiYear + lunar.zodiac + "年")
+        }
+        return parts.joined(separator: " · ")
+    }
+
     private var greetingLine: some View {
         let hour = cal.component(.hour, from: Date())
-        let greet = hour < 12 ? "早上好" : hour < 18 ? "下午好" : "晚上好"
+        let greet = hour < 12 ? String(localized: "早上好") : hour < 18 ? String(localized: "下午好") : String(localized: "晚上好")
         let openTasks = store.tasks.filter { !$0.isDone }.count
         let important = store.tasks.filter { $0.isImportant && !$0.isDone }.count
         return VStack(alignment: .leading, spacing: 3) {
@@ -345,7 +354,7 @@ struct TodayView: View {
         } label: {
             VStack(spacing: 3) {
                 HStack(spacing: 3) {
-                    Text(isRealToday ? "今天" : "周\(weekdayText(day))")
+                    Text(isRealToday ? String(localized: "今天") : L10n.weekdayShort[cal.component(.weekday, from: day) - 1])
                         .font(.caption2)
                         .foregroundStyle(isSelected ? .white : .secondary)
                     if let badgeText = badge.text {
@@ -380,7 +389,7 @@ struct TodayView: View {
             .contentShape(RoundedRectangle(cornerRadius: 13))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(cal.component(.month, from: day))月\(cal.component(.day, from: day))日，\(weekdayText(day))")
+        .accessibilityLabel(L10n.format(day, zh: "M月d日，EEEE", en: "EEEE, MMM d"))
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .help(isSelected ? "当前选中日期" : "查看这一天")
     }
@@ -396,7 +405,7 @@ struct TodayView: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(days < 0 ? "上一周" : "下一周")
+        .accessibilityLabel(days < 0 ? Text("上一周") : Text("下一周"))
         .help(days < 0 ? "上一周" : "下一周")
     }
 
@@ -417,12 +426,11 @@ struct TodayView: View {
     private var relativeDayText: String {
         let diff = cal.dateComponents([.day], from: cal.startOfDay(for: today), to: cal.startOfDay(for: date)).day ?? 0
         switch diff {
-        case 1: return "明天"
-        case -1: return "昨天"
-        case 2: return "后天"
+        case 1: return String(localized: "明天")
+        case -1: return String(localized: "昨天")
+        case 2: return String(localized: "后天")
         default:
-            let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日"
-            return f.string(from: date)
+            return L10n.format(date, zh: "M月d日", en: "MMM d")
         }
     }
 
@@ -453,7 +461,7 @@ struct TodayView: View {
             HStack {
                 Text("回车存入收件箱").font(.jzCaption).foregroundStyle(.secondary)
                 Spacer()
-                Button("设为\(viewingToday ? "今天" : relativeDayText)任务") { saveCapture(asTask: true) }
+                Button("设为\(viewingToday ? String(localized: "今天") : relativeDayText)任务") { saveCapture(asTask: true) }
                     .glassButton()
                     .disabled(captureText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("存入收件箱") { saveCapture(asTask: false) }
@@ -490,10 +498,6 @@ struct TodayView: View {
         return holidays.isOffDay(on: day) ? JZ.success : .primary
     }
 
-    private func weekdayText(_ day: Date) -> String {
-        ["日", "一", "二", "三", "四", "五", "六"][cal.component(.weekday, from: day) - 1]
-    }
-
     // MARK: 调休提醒条
 
     @ViewBuilder private var workdayAlert: some View {
@@ -517,10 +521,7 @@ struct TodayView: View {
     }
 
     private func holidayText(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日（EEE）"
-        return f.string(from: d)
+        L10n.format(d, zh: "M月d日（EEE）", en: "EEE, MMM d")
     }
 
     // MARK: 今日混排列表
@@ -540,7 +541,7 @@ struct TodayView: View {
 
     private var todayList: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("\(viewingToday ? "今天" : relativeDayText) 日程与任务 · \(calendar.events(on: date).count + displayTasks.count)")
+            Text("\(viewingToday ? String(localized: "今天") : relativeDayText) 日程与任务 · \(calendar.events(on: date).count + displayTasks.count)")
                 .font(.jzSection).padding(.bottom, 6)
             if calendar.events(on: date).isEmpty && displayTasks.isEmpty {
                 VStack(alignment: .leading, spacing: 14) {
@@ -764,7 +765,7 @@ struct TodayView: View {
                         .frame(width: 52, height: 52)
                         .animation(.spring(response: 0.35, dampingFraction: 0.7), value: habit.todayProgress)
                         Text(habit.name).font(.caption)
-                        Text(habit.isComplete ? "已完成" : habitDetail(habit))
+                        Text(habit.isComplete ? String(localized: "已完成") : habitDetail(habit))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity)
@@ -793,8 +794,8 @@ struct TodayView: View {
     }
 
     private func habitDetail(_ h: HabitItem) -> String {
-        if let _ = h.scheduledTime { return "今晚" }
-        return "还差 \(Int(h.targetPerDay - h.todayProgress)) \(h.unit)"
+        if let _ = h.scheduledTime { return String(localized: "今晚") }
+        return String(localized: "还差 \(Int(h.targetPerDay - h.todayProgress)) \(h.unit)")
     }
 
     /// 明天卡只显示「明天到期」的任务（旧版拿任意未完成任务充数，导致今天的任务在明天卡里重复出现）
@@ -810,9 +811,9 @@ struct TodayView: View {
         let lunar = LunarCalendar.info(for: tomorrow)
         return VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("\(viewingToday ? "明天" : "次日") · \(holidayText(tomorrow))").font(.subheadline.weight(.semibold))
+                Text(verbatim: "\(viewingToday ? String(localized: "明天") : String(localized: "次日")) · \(holidayText(tomorrow))").font(.subheadline.weight(.semibold))
                 Spacer()
-                Text("农历\(lunar.shortText)").font(.caption).foregroundStyle(.secondary)
+                Text(verbatim: L10n.lunarPrefix + lunar.shortText).font(.caption).foregroundStyle(.secondary)
             }
             if calendar.events(on: tomorrow).isEmpty
                 && tomorrowTasks(tomorrow).isEmpty {

@@ -35,8 +35,9 @@ jobs:
           # 声明本地化（中/英）：系统据此把标准菜单渲染为中文（文件/编辑/显示/窗口/帮助）
           mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lproj"
           printf '/* Jinzhao zh-Hans */\n' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
-          printf '/* Jinzhao en */\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+          cp Jinzhao/Resources/Localization/en.lproj/InfoPlist.strings "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
           cp Jinzhao/Resources/Localization/en.lproj/Localizable.strings "$APP/Contents/Resources/en.lproj/Localizable.strings"
+          plutil -lint "$APP/Contents/Resources/en.lproj/Localizable.strings" "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
           # 图标：用仓库里的「朝朝」定稿 PNG（浅色睁眼 / 深色闭眼），不再用代码渲染覆盖
           mkdir -p "$APP/Contents/Resources/DockIcons"
           cp Jinzhao/Resources/DockIcons/*.png "$APP/Contents/Resources/DockIcons/"

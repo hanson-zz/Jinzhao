@@ -44,18 +44,23 @@ struct CalendarView: View {
     }
 
     private var rangeTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
+        let f = L10n.formatter(zh: "yyyy年M月d日", en: "MMM d, yyyy")
         switch mode {
         case .month:
             return monthTitle
         case .day:
-            f.dateFormat = "yyyy年M月d日"
             return f.string(from: selectedDay)
         default:
             guard let a = gridDays.first, let b = gridDays.last else { return monthTitle }
-            f.dateFormat = "yyyy年M月d日"
-            let g = DateFormatter(); g.locale = Locale(identifier: "zh_CN")
-            g.dateFormat = cal.component(.month, from: a) == cal.component(.month, from: b) ? "d日" : "M月d日"
+            let sameMonth = cal.component(.month, from: a) == cal.component(.month, from: b)
+            if L10n.isEnglish {
+                // 英文：Dec 22 – 28, 2026 / Dec 29, 2026 – Jan 4, 2027
+                let sameYear = cal.component(.year, from: a) == cal.component(.year, from: b)
+                let head = L10n.format(a, zh: "", en: sameYear ? "MMM d" : "MMM d, yyyy")
+                let tail = L10n.format(b, zh: "", en: sameMonth && sameYear ? "d, yyyy" : "MMM d, yyyy")
+                return "\(head) – \(tail)"
+            }
+            let g = L10n.formatter(zh: sameMonth ? "d日" : "M月d日", en: "MMM d")
             return "\(f.string(from: a)) – \(g.string(from: b))"
         }
     }
@@ -63,8 +68,7 @@ struct CalendarView: View {
     private var cal: Calendar { Calendar(identifier: .gregorian) }
 
     private var monthTitle: String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月"
-        return f.string(from: monthAnchor)
+        L10n.format(monthAnchor, zh: "yyyy年M月", en: "MMMM yyyy")
     }
 
     private var cells: [Date?] {
@@ -179,8 +183,8 @@ struct CalendarView: View {
 
     private var weekdayRow: some View {
         HStack {
-            ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) {
-                Text("周\($0)").font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+            ForEach(Array(L10n.weekdayShort.enumerated()), id: \.offset) { _, name in
+                Text(verbatim: name).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
             }
         }
     }
@@ -213,8 +217,9 @@ struct CalendarView: View {
                         .background(isWorkBadge(badge) ? JZ.warm : JZ.success, in: Capsule())
                 }
             }
-            Text(SolarTermTable.term(on: day) ?? LunarCalendar.info(for: day).dayText)
+            Text(L10n.daySubtitle(day))
                 .font(.system(size: 9))
+                .lineLimit(1).minimumScaleFactor(0.7)
                 .foregroundStyle(isSelected || isToday ? .white.opacity(0.85) : .secondary)
             HStack(spacing: 2) {
                 ForEach(dayEvents.prefix(3)) { e in
@@ -260,7 +265,7 @@ struct CalendarView: View {
             }
             ForEach(dayEvents) { e in
                 HStack(spacing: 10) {
-                    Text(e.isAllDay ? "全天" : timeText(e.start))
+                    Text(e.isAllDay ? String(localized: "全天") : timeText(e.start))
                         .font(.callout.weight(.medium))
                         .frame(width: 46, alignment: .leading)
                     Rectangle().fill(dotColor(e.colorName)).frame(width: 3).clipShape(Capsule())
@@ -283,9 +288,8 @@ struct CalendarView: View {
     }
 
     private func dayTitle(_ day: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 EEEE"
         let lunar = LunarCalendar.info(for: day)
-        return "\(f.string(from: day)) · 农历\(lunar.shortText)"
+        return "\(L10n.format(day, zh: "M月d日 EEEE", en: "EEEE, MMM d")) · \(L10n.lunarPrefix)\(lunar.shortText)"
     }
 
     private func timeText(_ d: Date) -> String {
@@ -342,7 +346,7 @@ struct NewEventSheet: View {
                 Button("取消") { dismiss() }
                     .glassButton()
                 Button("保存到苹果日历") {
-                    if calendar.createEvent(title: title.isEmpty ? "（无标题）" : title,
+                    if calendar.createEvent(title: title.isEmpty ? String(localized: "（无标题）") : title,
                                             start: start, end: end,
                                             location: location.isEmpty ? nil : location) {
                         dismiss()

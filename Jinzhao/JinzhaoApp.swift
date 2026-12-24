@@ -80,7 +80,7 @@ struct JinzhaoApp: App {
             // 前往菜单：栏目切换（⌘1–⌘7）+ 外观（系统「显示」菜单保持原样，不重名）
             CommandMenu("前往") {
                 ForEach(Array(ShellView.Section.allCases.enumerated()), id: \.element) { index, section in
-                    Button(section.rawValue) { post(.jinzhaoSwitchSection, object: section.rawValue) }
+                    Button(section.localizedTitle) { post(.jinzhaoSwitchSection, object: section.rawValue) }
                         .keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                 }
                 Divider()
@@ -89,9 +89,9 @@ struct JinzhaoApp: App {
                         appearanceRaw = setting.rawValue
                     } label: {
                         if appearanceRaw == setting.rawValue {
-                            Label(setting.rawValue, systemImage: "checkmark")
+                            Label(setting.localizedTitle, systemImage: "checkmark")
                         } else {
-                            Text(setting.rawValue)
+                            Text(setting.localizedTitle)
                         }
                     }
                 }
@@ -118,8 +118,8 @@ struct JinzhaoApp: App {
         center.requestAuthorization(options: [.alert]) { granted, _ in
             guard granted else { return }
             let content = UNMutableNotificationContent()
-            content.title = "今朝"
-            content.body = "\(year) 年放假安排已公布，日历上的休/班标记已自动更新。"
+            content.title = String(localized: "今朝")
+            content.body = String(localized: "\(String(year)) 年放假安排已公布，日历上的休/班标记已自动更新。")
             let request = UNNotificationRequest(identifier: "holiday-\(year)",
                                                 content: content, trigger: nil)
             center.add(request)

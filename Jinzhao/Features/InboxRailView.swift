@@ -89,14 +89,13 @@ struct InboxRailView: View {
     private func relativeText(_ d: Date) -> String {
         if cal.isDateInToday(d) {
             let f = DateFormatter(); f.dateFormat = "HH:mm"
-            return "今天 \(f.string(from: d))"
+            return String(localized: "今天 \(f.string(from: d))")
         }
         if cal.isDateInYesterday(d) {
             let f = DateFormatter(); f.dateFormat = "HH:mm"
-            return "昨天 \(f.string(from: d))"
+            return String(localized: "昨天 \(f.string(from: d))")
         }
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日"
-        return f.string(from: d)
+        return L10n.format(d, zh: "M月d日", en: "MMM d")
     }
 
     // MARK: 下一个假期卡
@@ -106,7 +105,8 @@ struct InboxRailView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("下一个假期").font(.jzCaption).foregroundStyle(.secondary)
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(next.name).font(.system(size: 22, weight: .bold))
+                    Text(verbatim: L10n.tr(next.name)).font(.system(size: 22, weight: .bold))
+                        .lineLimit(1).minimumScaleFactor(0.6)
                     Spacer(minLength: 4)
                     Text("\(next.daysAway)")
                         .font(.system(size: 22, weight: .bold, design: .rounded))
@@ -135,8 +135,7 @@ struct InboxRailView: View {
     }
 
     private func holidayDateText(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月d日 EEEE"
-        return f.string(from: d)
+        L10n.format(d, zh: "yyyy年M月d日 EEEE", en: "EEEE, MMM d, yyyy")
     }
 
     private var shownMonth: Date {
@@ -156,8 +155,8 @@ struct InboxRailView: View {
         }
         return VStack(spacing: 5) {
             HStack(spacing: 6) {
-                Text(verbatim: "\(year)年\(month)月").font(.jzCaption.weight(.semibold))
-                Text("农历\(LunarCalendar.info(for: monthOffset == 0 ? today : shownMonth).monthText)")
+                Text(verbatim: L10n.format(first, zh: "yyyy年M月", en: "MMMM yyyy")).font(.jzCaption.weight(.semibold))
+                Text(verbatim: L10n.lunarPrefix + LunarCalendar.info(for: monthOffset == 0 ? today : shownMonth).monthText)
                     .font(.system(size: 10)).foregroundStyle(.secondary)
                 Spacer()
                 if monthOffset != 0 {
@@ -168,8 +167,8 @@ struct InboxRailView: View {
                 monthArrow("chevron.right", 1)
             }
             HStack {
-                ForEach(["日", "一", "二", "三", "四", "五", "六"], id: \.self) {
-                    Text($0).font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                ForEach(Array(L10n.weekdayNarrow.enumerated()), id: \.offset) { _, name in
+                    Text(verbatim: name).font(.system(size: 10)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
                 }
             }
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 2), count: 7), spacing: 3) {
@@ -200,7 +199,7 @@ struct InboxRailView: View {
         let isToday = cal.isDate(d, inSameDayAs: today)
         let isFocused = focusDay.map { cal.isDate($0, inSameDayAs: d) } ?? false
         let badge = holidays.badge(on: d)
-        let sub = SolarTermTable.term(on: d) ?? LunarCalendar.info(for: d).dayText
+        let sub = L10n.daySubtitle(d)
         return VStack(spacing: 0) {
             HStack(spacing: 1) {
                 Text("\(cal.component(.day, from: d))")

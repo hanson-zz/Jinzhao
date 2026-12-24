@@ -47,6 +47,9 @@ struct AIProvider: Identifiable, Hashable {
                    keyPageURL: nil, extraBody: nil),
     ]
 
+    /// 界面显示用的名称（name 本身不变）
+    var localizedName: String { L10n.tr(name) }
+
     static func byID(_ id: String) -> AIProvider {
         all.first { $0.id == id } ?? all[0]
     }
@@ -266,7 +269,7 @@ enum AIPlanner {
     static func generate(_ input: Input) async throws -> AIPlan {
         let provider = AISettings.provider
         guard let key = AIKeychain.read(account: provider.id) else {
-            throw AIPlanError("还没有填写 \(provider.name) 的 API Key，请先在设置里填写。")
+            throw AIPlanError(String(localized: "还没有填写 \(provider.localizedName) 的 API Key，请先在设置里填写。"))
         }
         let tasks = candidateTasks(from: input.tasks, day: input.day)
         let slots = freeSlots(input)
@@ -316,6 +319,10 @@ enum AIPlanner {
         let payloadData = try JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys])
         let payloadText = String(data: payloadData, encoding: .utf8) ?? "{}"
 
+        // 英文界面时让模型用英文写说明文字；已有任务的标题保持原文
+        let langRule = L10n.isEnglish
+            ? "summary、reason、tips 以及新增事项的 title 全部用英文（English）书写；已有任务的 title 保持原样。"
+            : "全部用简体中文。"
         let system = """
         你是「今朝」日程 App 里的每日规划助手。根据用户当天的任务、日程、习惯和补充说明，把任务排进空档。
         规则：
@@ -327,7 +334,7 @@ enum AIPlanner {
         6. 习惯可以排一个块（taskId 留空，kind 为 "habit"）；你建议新增的事项 taskId 留空，kind 为 "new"；休息 kind 为 "break"。
         7. 只输出一个 JSON 对象，不要任何其他文字，不要 markdown 代码块。格式：
         {"summary":"一句话总结","blocks":[{"taskId":"t1 或空字符串","title":"…","start":"HH:mm","minutes":45,"reason":"不超过 20 字的理由","kind":"task"}],"tips":["…"]}
-        blocks 按时间先后排列。全部用简体中文。
+        blocks 按时间先后排列。\(langRule)
         """
         let user = "这是我当天的数据（JSON）：\n\(payloadText)\n请输出 json 格式的规划。"
 
@@ -341,7 +348,7 @@ enum AIPlanner {
     /// 测试连接：发一句最短的话，能拿到回复就算通
     static func testConnection(providerID: String) async throws -> String {
         let p = AIProvider.byID(providerID)
-        guard let key = AIKeychain.read(account: p.id) else { throw AIPlanError("还没有保存 API Key。") }
+        guard let key = AIKeychain.read(account: p.id) else { throw AIPlanError(String(localized: "还没有保存 API Key。")) }
         let reply = try await chat(provider: p, key: key,
                                    messages: [["role": "user", "content": "只回复两个字：你好"]],
                                    wantsJSON: false)
@@ -354,8 +361,8 @@ enum AIPlanner {
                              wantsJSON: Bool, maxTokens: Int? = nil) async throws -> String {
         let base = AISettings.baseURL(for: provider)
         let model = AISettings.model(for: provider)
-        guard !base.isEmpty else { throw AIPlanError("请先填写 Base URL。") }
-        guard !model.isEmpty else { throw AIPlanError("请先填写模型名。") }
+        guard !base.isEmpty else { throw AIPlanError(String(localized: "请先填写 Base URL。")) }
+        guard !model.isEmpty else { throw AIPlanError(String(localized: "请先填写模型名。")) }
         var trimmedBase = base
         while trimmedBase.hasSuffix("/") { trimmedBase.removeLast() }
         if trimmedBase.hasSuffix("/chat/completions") {
@@ -363,7 +370,7 @@ enum AIPlanner {
         }
         guard let url = URL(string: trimmedBase + "/chat/completions"),
               let scheme = url.scheme?.lowercased(), scheme == "https" || scheme == "http" else {
-            throw AIPlanError("Base URL 格式不对，应以 https:// 开头。")
+            throw AIPlanError(String(localized: "Base URL 格式不对，应以 https:// 开头。"))
         }
 
         func makeBody(extras: Bool) throws -> Data {
@@ -415,29 +422,29 @@ enum AIPlanner {
         } catch is CancellationError {
             throw CancellationError()
         } catch {
-            throw AIPlanError("网络请求失败：\(error.localizedDescription)")
+            throw AIPlanError(String(localized: "网络请求失败：\(error.localizedDescription)"))
         }
         let data = result.0
-        guard let http = result.1 as? HTTPURLResponse else { throw AIPlanError("服务商返回了无法识别的响应。") }
+        guard let http = result.1 as? HTTPURLResponse else { throw AIPlanError(String(localized: "服务商返回了无法识别的响应。")) }
         guard (200..<300).contains(http.statusCode) else {
             throw HTTPFailure(status: http.statusCode, message: serverMessage(data))
         }
         guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw AIPlanError("服务商返回的内容不是 JSON，请检查 Base URL 是否正确。")
+            throw AIPlanError(String(localized: "服务商返回的内容不是 JSON，请检查 Base URL 是否正确。"))
         }
         if let err = obj["error"] as? [String: Any], let m = err["message"] as? String {
-            throw AIPlanError("服务商返回错误：\(m)")
+            throw AIPlanError(String(localized: "服务商返回错误：\(m)"))
         }
         guard let choices = obj["choices"] as? [[String: Any]], let first = choices.first,
               let message = first["message"] as? [String: Any] else {
-            throw AIPlanError("服务商的回复里没有内容，请检查模型名。")
+            throw AIPlanError(String(localized: "服务商的回复里没有内容，请检查模型名。"))
         }
         if let content = message["content"] as? String, !content.isEmpty { return content }
         if let parts = message["content"] as? [[String: Any]] {
             let joined = parts.compactMap { $0["text"] as? String }.joined()
             if !joined.isEmpty { return joined }
         }
-        throw AIPlanError("模型这次没有给出回复，请重新生成。")
+        throw AIPlanError(String(localized: "模型这次没有给出回复，请重新生成。"))
     }
 
     private static func serverMessage(_ data: Data) -> String? {
@@ -454,25 +461,25 @@ enum AIPlanner {
     private static func describe(_ e: HTTPFailure) -> String {
         let detail = e.message.map { "（" + String($0.prefix(120)) + "）" } ?? ""
         switch e.status {
-        case 401: return "API Key 无效或已过期，请在设置里重新填写。" + detail
-        case 403: return "这个 API Key 没有调用该模型的权限，或账户未实名 / 未开通。" + detail
-        case 402: return "账户余额不足，请到服务商后台充值。" + detail
-        case 404: return "找不到接口或模型，请检查 Base URL 和模型名。" + detail
-        case 429: return "请求太频繁或额度用完了，稍等一会儿再试。" + detail
-        case 400, 422: return "请求被服务商拒绝，可能是模型名不对。" + detail
-        case 500...599: return "服务商暂时出了问题（\(e.status)），请稍后再试。"
-        default: return "请求失败（\(e.status)）。" + detail
+        case 401: return String(localized: "API Key 无效或已过期，请在设置里重新填写。") + detail
+        case 403: return String(localized: "这个 API Key 没有调用该模型的权限，或账户未实名 / 未开通。") + detail
+        case 402: return String(localized: "账户余额不足，请到服务商后台充值。") + detail
+        case 404: return String(localized: "找不到接口或模型，请检查 Base URL 和模型名。") + detail
+        case 429: return String(localized: "请求太频繁或额度用完了，稍等一会儿再试。") + detail
+        case 400, 422: return String(localized: "请求被服务商拒绝，可能是模型名不对。") + detail
+        case 500...599: return String(localized: "服务商暂时出了问题（\(e.status)），请稍后再试。")
+        default: return String(localized: "请求失败（\(e.status)）。") + detail
         }
     }
 
     private static func describe(_ e: URLError) -> String {
         switch e.code {
-        case .timedOut: return "请求超时（30 秒），服务商响应太慢，请稍后再试。"
-        case .notConnectedToInternet, .networkConnectionLost: return "网络未连接，请检查网络后再试。"
-        case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost: return "连不上服务商，请检查 Base URL 或网络。"
-        case .secureConnectionFailed, .serverCertificateUntrusted: return "安全连接失败，请检查 Base URL。"
-        case .cancelled: return "已取消。"
-        default: return "网络请求失败：\(e.localizedDescription)"
+        case .timedOut: return String(localized: "请求超时（30 秒），服务商响应太慢，请稍后再试。")
+        case .notConnectedToInternet, .networkConnectionLost: return String(localized: "网络未连接，请检查网络后再试。")
+        case .cannotFindHost, .dnsLookupFailed, .cannotConnectToHost: return String(localized: "连不上服务商，请检查 Base URL 或网络。")
+        case .secureConnectionFailed, .serverCertificateUntrusted: return String(localized: "安全连接失败，请检查 Base URL。")
+        case .cancelled: return String(localized: "已取消。")
+        default: return String(localized: "网络请求失败：\(e.localizedDescription)")
         }
     }
 
@@ -503,7 +510,7 @@ enum AIPlanner {
     static func parsePlan(_ content: String, input: Input, slots: [Interval],
                           idMap: [String: UUID], tasks: [TaskItem]) throws -> AIPlan {
         guard let obj = extractJSONObject(content) else {
-            throw AIPlanError("AI 的回复格式不对，请点「重新生成」再试一次。")
+            throw AIPlanError(String(localized: "AI 的回复格式不对，请点「重新生成」再试一次。"))
         }
         let summary = (obj["summary"] as? String) ?? ""
         let tips = (obj["tips"] as? [Any])?.compactMap { $0 as? String } ?? []

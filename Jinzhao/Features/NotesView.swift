@@ -290,7 +290,7 @@ struct NotesView: View {
                 if let e = note.emojiText {
                     Text(verbatim: e).font(.system(size: 14))
                 }
-                Text(note.title.isEmpty ? "无标题" : note.title)
+                Text(note.title.isEmpty ? String(localized: "无标题") : note.title)
                     .font(.system(size: 14, weight: .semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 if note.openTodoCount > 0 {
@@ -300,7 +300,7 @@ struct NotesView: View {
                         .background(JZ.accent.opacity(0.12), in: Capsule())
                 }
             }
-            Text(note.preview.isEmpty ? "空白笔记" : note.preview)
+            Text(note.preview.isEmpty ? String(localized: "空白笔记") : note.preview)
                 .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             HStack(spacing: 6) {
                 Text(shortDate(note.updatedAt)).font(.system(size: 11)).foregroundStyle(.secondary).monospacedDigit()
@@ -332,7 +332,7 @@ struct NotesView: View {
         .contentShape(Rectangle())
         .onTapGesture { selectedRaw = note.id.uuidString }
         .contextMenu {
-            Button((note.isPinned ?? false) ? "取消置顶" : "置顶") {
+            Button((note.isPinned ?? false) ? String(localized: "取消置顶") : String(localized: "置顶#action", defaultValue: "置顶")) {
                 store.updateNote(note.id) { $0.isPinned = !($0.isPinned ?? false) }
             }
             Menu("移到文件夹") {
@@ -384,9 +384,8 @@ struct NotesView: View {
 
     private func shortDate(_ d: Date) -> String {
         let cal = Calendar(identifier: .gregorian)
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = cal.isDateInToday(d) ? "今天 HH:mm" : "M月d日 HH:mm"
-        return f.string(from: d)
+        if cal.isDateInToday(d) { return String(localized: "今天 \(L10n.format(d, zh: "HH:mm", en: "HH:mm"))") }
+        return L10n.format(d, zh: "M月d日 HH:mm", en: "MMM d HH:mm")
     }
 }
 
@@ -464,10 +463,10 @@ private struct NoteEditor: View {
     }
 
     private func metaLine(_ n: NoteItem) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "yyyy年M月d日 HH:mm"
+        let created = L10n.format(n.createdAt, zh: "yyyy年M月d日 HH:mm", en: "MMM d, yyyy HH:mm")
         let lunar = LunarCalendar.info(for: n.createdAt).shortText
-        let term = SolarTermTable.currentTerm(on: n.createdAt).map { " · \($0)" } ?? ""
-        return "创建于 \(f.string(from: n.createdAt))   |   农历\(lunar)\(term)"
+        let term = SolarTermTable.currentTerm(on: n.createdAt).map { " · \(L10n.tr($0))" } ?? ""
+        return String(localized: "创建于 \(created)") + "   |   " + L10n.lunarPrefix + lunar + term
     }
 
     private func focusFirstBlock() {
@@ -524,8 +523,7 @@ private struct NoteEditor: View {
     }
 
     static func pill(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 HH:mm"
-        return f.string(from: d)
+        L10n.format(d, zh: "M月d日 HH:mm", en: "MMM d HH:mm")
     }
 }
 
@@ -658,11 +656,11 @@ private struct BlockRow: View {
 
     private var placeholder: String {
         switch block.kind {
-        case .heading: return "标题"
-        case .todo: return "待办"
-        case .bullet, .numbered: return "列表项"
-        case .quote: return "引用"
-        case .text: return "输入文字，「# 」标题 「- 」列表 「1. 」编号 「[] 」待办 「> 」引用"
+        case .heading: return String(localized: "标题#heading", defaultValue: "标题")
+        case .todo: return String(localized: "待办")
+        case .bullet, .numbered: return String(localized: "列表项")
+        case .quote: return String(localized: "引用")
+        case .text: return String(localized: "输入文字，「# 」标题 「- 」列表 「1. 」编号 「[] 」待办 「> 」引用")
         default: return ""
         }
     }
@@ -786,7 +784,7 @@ private struct NoteToolbar: View {
                 Button("默认颜色") { mutate { $0.color = nil } }
                 Divider()
                 ForEach(NoteBlock.colorNames, id: \.self) { c in
-                    Button(Self.colorLabels[c] ?? c) { mutate { $0.color = c } }
+                    Button(L10n.tr(Self.colorLabels[c] ?? c)) { mutate { $0.color = c } }
                 }
             } label: {
                 Image(systemName: "character").font(.system(size: 13, weight: .semibold))
@@ -820,7 +818,7 @@ private struct NoteToolbar: View {
             .help("更多")
 
             Spacer()
-            ShareLink(item: markdown, subject: Text(note?.title ?? ""), preview: SharePreview(note?.title.isEmpty == false ? note!.title : "笔记")) {
+            ShareLink(item: markdown, subject: Text(note?.title ?? ""), preview: SharePreview(note?.title.isEmpty == false ? note!.title : String(localized: "笔记"))) {
                 Image(systemName: "square.and.arrow.up").font(.system(size: 13))
             }
             .buttonStyle(.plain)
@@ -912,7 +910,7 @@ private struct NoteToolbar: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.image]
         panel.allowsMultipleSelection = false
-        panel.prompt = "插入"
+        panel.prompt = String(localized: "插入")
         guard panel.runModal() == .OK, let url = panel.url,
               let name = NoteImageStore.importImage(from: url) else { return }
         insert(NoteBlock(kind: .image, imageFile: name))
@@ -923,7 +921,7 @@ private struct NoteToolbar: View {
     private func exportMarkdown() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.plainText]
-        let title = note?.title.isEmpty == false ? note!.title : "笔记"
+        let title = note?.title.isEmpty == false ? note!.title : String(localized: "笔记")
         panel.nameFieldStringValue = title + ".md"
         guard panel.runModal() == .OK, let url = panel.url else { return }
         try? markdown.write(to: url, atomically: true, encoding: .utf8)

@@ -53,7 +53,7 @@ struct AISettingsSection: View {
             }
 
             row("模型") {
-                TextField(provider.model.isEmpty ? "模型名" : provider.model, text: $modelText)
+                TextField(provider.model.isEmpty ? String(localized: "模型名") : provider.model, text: $modelText)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 220)
             }
@@ -85,7 +85,7 @@ struct AISettingsSection: View {
                 HStack {
                     Spacer()
                     Link(destination: url) {
-                        Label("去 \(provider.name) 申请 API Key", systemImage: "arrow.up.right.square")
+                        Label("去 \(provider.localizedName) 申请 API Key", systemImage: "arrow.up.right.square")
                             .font(.jzCaption)
                     }
                 }
@@ -196,7 +196,7 @@ struct AISettingsSection: View {
             do {
                 let reply = try await AIPlanner.testConnection(providerID: id)
                 testOK = true
-                testText = String(localized: "连接成功") + (reply.isEmpty ? "" : "：\(reply.prefix(30))")
+                testText = String(localized: "连接成功") + (reply.isEmpty ? "" : (L10n.isEnglish ? ": " : "：") + String(reply.prefix(30)))
             } catch {
                 testOK = false
                 testText = error.localizedDescription

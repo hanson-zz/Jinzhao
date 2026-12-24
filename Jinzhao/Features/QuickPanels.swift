@@ -62,13 +62,13 @@ struct QuickLauncherView: View {
 
             if !trimmed.isEmpty {
                 VStack(spacing: 2) {
-                    actionRow(symbol: "checklist", title: "新建任务：\(parsed.title)",
-                              detail: [parsed.start.map { "截止 " + Self.when($0) }, parsed.priority == .none ? nil : parsed.priority.label].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, hint: "↩", action: createTask)
-                    actionRow(symbol: "calendar.badge.plus", title: "新建日程：\(parsed.title)",
+                    actionRow(symbol: "checklist", title: String(localized: "新建任务：\(parsed.title)"),
+                              detail: [parsed.start.map { String(localized: "截止 \(Self.when($0))") }, parsed.priority == .none ? nil : parsed.priority.label].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, hint: "↩", action: createTask)
+                    actionRow(symbol: "calendar.badge.plus", title: String(localized: "新建日程：\(parsed.title)"),
                               detail: eventDetail, hint: "⌘↩", action: createEvent)
                         .keyboardShortcut(.return, modifiers: .command)
-                    actionRow(symbol: "doc.text", title: "新建笔记：\(trimmed)", detail: nil, hint: "", action: createNote)
-                    actionRow(symbol: "tray.and.arrow.down", title: "记录到收件箱", detail: nil, hint: "", action: capture)
+                    actionRow(symbol: "doc.text", title: String(localized: "新建笔记：\(trimmed)"), detail: nil, hint: "", action: createNote)
+                    actionRow(symbol: "tray.and.arrow.down", title: String(localized: "记录到收件箱"), detail: nil, hint: "", action: capture)
                 }
                 Divider()
             }
@@ -80,7 +80,7 @@ struct QuickLauncherView: View {
                                   detail: String(localized: "把今天的任务排进空档"), hint: "", action: openAIPlan)
                     }
                     if !matchedEvents.isEmpty {
-                        sectionLabel("日程")
+                        sectionLabel(String(localized: "日程"))
                         ForEach(matchedEvents) { e in
                             HStack(spacing: 10) {
                                 Image(systemName: "calendar").foregroundStyle(.secondary)
@@ -92,12 +92,12 @@ struct QuickLauncherView: View {
                         }
                     }
                     if !matchedNotes.isEmpty {
-                        sectionLabel("笔记")
+                        sectionLabel(String(localized: "笔记"))
                         ForEach(matchedNotes) { n in
                             Button { open(note: n.id) } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: "doc.text").foregroundStyle(.secondary)
-                                    Text(n.title.isEmpty ? "无标题" : n.title).lineLimit(1)
+                                    Text(n.title.isEmpty ? String(localized: "无标题") : n.title).lineLimit(1)
                                     Spacer()
                                     Text(n.preview).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                                 }
@@ -108,7 +108,7 @@ struct QuickLauncherView: View {
                             .hoverHighlight()
                         }
                     }
-                    sectionLabel(trimmed.isEmpty ? "待办" : "任务")
+                    sectionLabel(trimmed.isEmpty ? String(localized: "待办") : String(localized: "任务"))
                     if matchedTasks.isEmpty {
                         Text("没有匹配的任务").font(.callout).foregroundStyle(.secondary)
                             .padding(10)
@@ -153,7 +153,7 @@ struct QuickLauncherView: View {
     }
 
     private var eventDetail: String {
-        guard calendar.authState == .authorized else { return "需要先连接苹果日历" }
+        guard calendar.authState == .authorized else { return String(localized: "需要先连接苹果日历") }
         let (s, e) = parsed.eventRange()
         return "\(Self.when(s)) – \(Self.timeOnly(e))"
     }
@@ -210,7 +210,7 @@ struct QuickLauncherView: View {
     private func createEvent() {
         guard !trimmed.isEmpty else { return }
         guard calendar.authState == .authorized else {
-            notice = "还没连接苹果日历：请先在「日历」页连接。"
+            notice = String(localized: "还没连接苹果日历：请先在「日历」页连接。")
             return
         }
         let (s, e) = parsed.eventRange()
@@ -220,7 +220,7 @@ struct QuickLauncherView: View {
         if calendar.createEvent(title: parsed.title, start: s, end: e, location: location) {
             finish()
         } else {
-            notice = "保存失败：请确认系统里有可写的默认日历。"
+            notice = String(localized: "保存失败：请确认系统里有可写的默认日历。")
         }
     }
 
@@ -245,11 +245,10 @@ struct QuickLauncherView: View {
 
     static func when(_ d: Date) -> String {
         let cal = Calendar(identifier: .gregorian)
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
-        if cal.isDateInToday(d) { f.dateFormat = "今天 HH:mm" }
-        else if cal.isDateInTomorrow(d) { f.dateFormat = "明天 HH:mm" }
-        else { f.dateFormat = "M月d日 EEE HH:mm" }
-        return f.string(from: d)
+        let t = timeOnly(d)
+        if cal.isDateInToday(d) { return String(localized: "今天 \(t)") }
+        if cal.isDateInTomorrow(d) { return String(localized: "明天 \(t)") }
+        return L10n.format(d, zh: "M月d日 EEE HH:mm", en: "EEE, MMM d HH:mm")
     }
 
     static func timeOnly(_ d: Date) -> String {
@@ -382,9 +381,9 @@ struct TodayFloatingView: View {
         var id: String { rawValue }
         var label: String {
             switch self {
-            case .today: return "今日"
-            case .calendar: return "日程"
-            case .note: return "速记"
+            case .today: return String(localized: "今日")
+            case .calendar: return String(localized: "日程")
+            case .note: return String(localized: "速记")
             }
         }
     }
@@ -543,7 +542,7 @@ struct TodayFloatingView: View {
                 Text("今日日程").font(.jzSection)
                 ForEach(dayEvents.prefix(4)) { event in
                     HStack(spacing: 8) {
-                        Text(event.isAllDay ? "全天" : event.start.formatted(date: .omitted, time: .shortened))
+                        Text(event.isAllDay ? String(localized: "全天") : event.start.formatted(date: .omitted, time: .shortened))
                             .foregroundStyle(.secondary)
                             .frame(width: 60, alignment: .leading)
                         Text(event.title).lineLimit(1)

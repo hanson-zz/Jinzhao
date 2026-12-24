@@ -6,7 +6,7 @@ enum HabitRange: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var days: Int { switch self { case .days7: 7; case .days30: 30; case .weeks12: 84 } }
     var weeks: Int { switch self { case .days7: 1; case .days30: 5; case .weeks12: 12 } }
-    var shortLabel: String { switch self { case .days7: "7天"; case .days30: "30天"; case .weeks12: "12周" } }
+    var shortLabel: String { switch self { case .days7: String(localized: "7天"); case .days30: String(localized: "30天"); case .weeks12: String(localized: "12周") } }
     var rateLabel: String { switch self { case .days7: "近 7 天完成率"; case .days30: "近 30 天完成率"; case .weeks12: "近 12 周完成率" } }
     var heatLabel: String { switch self { case .days7: "本周"; case .days30: "近 5 周"; case .weeks12: "近 12 周" } }
 }
@@ -266,11 +266,11 @@ private struct HabitStatsCard: View {
                     Text(subtitle).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 Spacer()
-                stat("连续", "\(habit.streakDays)", suffix: "天", highlight: true)
+                stat(String(localized: "连续"), "\(habit.streakDays)", suffix: String(localized: "天"), highlight: true)
                 divider
-                stat("最长", "\(stats.longestStreak)", suffix: "天")
+                stat(String(localized: "最长"), "\(stats.longestStreak)", suffix: String(localized: "天"))
                 divider
-                stat(range.shortLabel, "\(hits)", suffix: "天（\(Int((Double(hits) / Double(range.days) * 100).rounded()))%）")
+                stat(range.shortLabel, "\(hits)", suffix: percentSuffix(hits))
                 Menu {
                     Button("编辑…", action: onEdit)
                     Divider()
@@ -296,8 +296,14 @@ private struct HabitStatsCard: View {
     }
 
     private var subtitle: String {
-        let unit = habit.unit.isEmpty ? "次" : habit.unit
-        return "每日目标：\(Int(habit.targetPerDay)) \(unit)"
+        let unit = habit.unit.isEmpty ? String(localized: "次") : habit.unit
+        return String(localized: "每日目标：\(Int(habit.targetPerDay)) \(unit)")
+    }
+
+    /// 「天（40%）」/「 days (40%)」
+    private func percentSuffix(_ hits: Int) -> String {
+        let pct = Int((Double(hits) / Double(range.days) * 100).rounded())
+        return L10n.isEnglish ? " days (\(pct)%)" : "天（\(pct)%）"
     }
 
     private func stat(_ label: String, _ value: String, suffix: String, highlight: Bool = false) -> some View {
@@ -338,7 +344,7 @@ private struct HabitStatsCard: View {
                                         RoundedRectangle(cornerRadius: 2.5).strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
                                     }
                                 }
-                                .help(DataStore.key(for: d) + (hit ? " 已完成" : ""))
+                                .help(DataStore.key(for: d) + (hit ? " · " + String(localized: "已完成") : ""))
                         }
                     }
                     Text("第 \(cal.component(.weekOfYear, from: monday)) 周")

@@ -14,9 +14,9 @@ struct TaskBoardView: View {
     }
 
     private let columns = [
-        Column(id: "todo", title: "待办", color: .secondary),
-        Column(id: "doing", title: "进行中", color: JZ.accent),
-        Column(id: "done", title: "已完成", color: JZ.success)
+        Column(id: "todo", title: String(localized: "待办"), color: .secondary),
+        Column(id: "doing", title: String(localized: "进行中"), color: JZ.accent),
+        Column(id: "done", title: String(localized: "已完成"), color: JZ.success)
     ]
 
     private func items(_ column: String) -> [TaskItem] {
@@ -174,8 +174,6 @@ private struct BoardCard: View {
     }
 
     private func dueText(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = "M月d日（EEEEE）HH:mm"
-        return f.string(from: d)
+        L10n.format(d, zh: "M月d日（EEEEE）HH:mm", en: "EEE, MMM d HH:mm")
     }
 }

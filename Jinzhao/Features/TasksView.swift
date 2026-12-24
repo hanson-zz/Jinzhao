@@ -54,13 +54,13 @@ struct TasksView: View {
                     header
                     addBar
                     if !openTasks.isEmpty {
-                        sectionTitle("待办 · \(openTasks.count)")
+                        sectionTitle(String(localized: "待办 · \(openTasks.count)"))
                         ForEach(openTasks) { task in
                             taskRow(task)
                         }
                     }
                     if !doneTasks.isEmpty {
-                        sectionTitle("已完成 · \(doneTasks.count)")
+                        sectionTitle(String(localized: "已完成 · \(doneTasks.count)"))
                             .padding(.top, 6)
                         ForEach(doneTasks) { task in
                             taskRow(task)
@@ -185,11 +185,9 @@ struct TasksView: View {
     private func dueLabel(_ d: Date) -> String {
         let time = DateFormatter()
         time.dateFormat = "HH:mm"
-        if cal.isDateInToday(d) { return "今天 \(time.string(from: d))" }
-        if cal.isDateInTomorrow(d) { return "明天 \(time.string(from: d))" }
-        let day = DateFormatter()
-        day.locale = Locale(identifier: "zh_CN")
-        day.dateFormat = "M月d日"
+        if cal.isDateInToday(d) { return String(localized: "今天 \(time.string(from: d))") }
+        if cal.isDateInTomorrow(d) { return String(localized: "明天 \(time.string(from: d))") }
+        let day = L10n.formatter(zh: "M月d日", en: "MMM d")
         return "\(day.string(from: d)) \(time.string(from: d))"
     }
 
@@ -204,7 +202,7 @@ struct TasksView: View {
 
     private func syncTask(_ task: TaskItem) {
         guard calendarSyncMode == "manual" else {
-            syncNotice = "任务同步已在设置中关闭。"
+            syncNotice = String(localized: "任务同步已在设置中关闭。")
             return
         }
         do {
@@ -212,16 +210,16 @@ struct TasksView: View {
             switch outcome {
             case .created(let id):
                 if !id.isEmpty { store.linkCalendarEvent(taskID: task.id, eventID: id) }
-                syncNotice = "已创建苹果日历日程。再次点击会更新原日程，不会新建重复项。"
+                syncNotice = String(localized: "已创建苹果日历日程。再次点击会更新原日程，不会新建重复项。")
             case .updated(let id):
                 if !id.isEmpty { store.linkCalendarEvent(taskID: task.id, eventID: id) }
-                syncNotice = "已更新原来的苹果日历日程。"
+                syncNotice = String(localized: "已更新原来的苹果日历日程。")
             case .alreadyCurrent(let id):
                 if !id.isEmpty { store.linkCalendarEvent(taskID: task.id, eventID: id) }
-                syncNotice = "苹果日历已是最新内容，无需重复创建。"
+                syncNotice = String(localized: "苹果日历已是最新内容，无需重复创建。")
             }
         } catch {
-            syncNotice = "同步失败：\(error.localizedDescription) 今朝本地任务没有被修改。"
+            syncNotice = String(localized: "同步失败：\(error.localizedDescription) 今朝本地任务没有被修改。")
         }
     }
 
@@ -389,18 +387,18 @@ struct TasksView: View {
     }
 
     private func scheduleText(_ d: Date) -> String {
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN")
-        f.dateFormat = cal.isDateInToday(d) ? "今天 HH:mm" : (cal.isDateInTomorrow(d) ? "明天 HH:mm" : "M月d日 HH:mm")
-        return f.string(from: d)
+        let t = L10n.format(d, zh: "HH:mm", en: "HH:mm")
+        if cal.isDateInToday(d) { return String(localized: "今天 \(t)") }
+        if cal.isDateInTomorrow(d) { return String(localized: "明天 \(t)") }
+        return L10n.format(d, zh: "M月d日 HH:mm", en: "MMM d HH:mm")
     }
 
     private func dueText(_ due: Date) -> String {
         if cal.isDateInToday(due) {
             let f = DateFormatter(); f.dateFormat = "HH:mm"
-            return "今天 \(f.string(from: due))"
+            return String(localized: "今天 \(f.string(from: due))")
         }
-        if cal.isDateInTomorrow(due) { return "明天" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 HH:mm"
-        return f.string(from: due)
+        if cal.isDateInTomorrow(due) { return String(localized: "明天") }
+        return L10n.format(due, zh: "M月d日 HH:mm", en: "MMM d HH:mm")
     }
 }

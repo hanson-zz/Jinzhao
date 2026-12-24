@@ -51,12 +51,12 @@ struct UpcomingView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 8) {
                 Text(dayLabel(day)).font(.subheadline.weight(.semibold))
-                Text("农历\(LunarCalendar.info(for: day).shortText)")
+                Text(verbatim: L10n.lunarPrefix + LunarCalendar.info(for: day).shortText)
                     .font(.caption).foregroundStyle(.secondary)
             }
             ForEach(calendar.events(on: day)) { e in
                 HStack(spacing: 10) {
-                    Text(e.isAllDay ? "全天" : timeText(e.start))
+                    Text(e.isAllDay ? String(localized: "全天") : timeText(e.start))
                         .font(.callout.weight(.medium))
                         .frame(width: 46, alignment: .leading)
                     VStack(alignment: .leading, spacing: 1) {
@@ -80,7 +80,7 @@ struct UpcomingView: View {
                         .frame(width: 46)
                     Text(t.title).font(.callout)
                     if t.priorityLevel != .none {
-                        Label(t.priorityLevel.short, systemImage: "flag.fill").font(.caption).foregroundStyle(t.priorityLevel.color)
+                        Label(t.priorityLevel.localizedShort, systemImage: "flag.fill").font(.caption).foregroundStyle(t.priorityLevel.color)
                     }
                     Spacer()
                     Text("任务").font(.caption).foregroundStyle(.secondary)
@@ -91,10 +91,9 @@ struct UpcomingView: View {
     }
 
     private func dayLabel(_ day: Date) -> String {
-        if cal.isDateInToday(day) { return "今天" }
-        if cal.isDateInTomorrow(day) { return "明天" }
-        let f = DateFormatter(); f.locale = Locale(identifier: "zh_CN"); f.dateFormat = "M月d日 EEEE"
-        return f.string(from: day)
+        if cal.isDateInToday(day) { return String(localized: "今天") }
+        if cal.isDateInTomorrow(day) { return String(localized: "明天") }
+        return L10n.format(day, zh: "M月d日 EEEE", en: "EEEE, MMM d")
     }
 
     private func timeText(_ d: Date) -> String {

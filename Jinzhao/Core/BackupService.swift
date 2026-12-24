@@ -104,7 +104,7 @@ enum BackupService {
     static func exportBackup() -> String? {
         let panel = NSSavePanel()
         panel.title = String(localized: "导出备份")
-        panel.nameFieldStringValue = "今朝备份-\(stamp(format: "yyyyMMdd-HHmm")).\(fileExtension)"
+        panel.nameFieldStringValue = String(localized: "今朝备份") + "-\(stamp(format: "yyyyMMdd-HHmm")).\(fileExtension)"
         if let t = UTType(filenameExtension: fileExtension) { panel.allowedContentTypes = [t] }
         panel.canCreateDirectories = true
         guard panel.runModal() == .OK, let dest = panel.url else { return nil }

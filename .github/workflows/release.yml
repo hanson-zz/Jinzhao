@@ -61,7 +61,7 @@ jobs:
           # 声明本地化（中/英）：系统菜单显示中文
           mkdir -p "$APP/Contents/Resources/zh-Hans.lproj" "$APP/Contents/Resources/en.lproj"
           printf '/* Jinzhao zh-Hans */\n' > "$APP/Contents/Resources/zh-Hans.lproj/InfoPlist.strings"
-          printf '/* Jinzhao en */\n' > "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
+          cp Jinzhao/Resources/Localization/en.lproj/InfoPlist.strings "$APP/Contents/Resources/en.lproj/InfoPlist.strings"
           cp Jinzhao/Resources/Localization/en.lproj/Localizable.strings "$APP/Contents/Resources/en.lproj/Localizable.strings"
           cat > "$APP/Contents/Info.plist" << PLIST
           <?xml version="1.0" encoding="UTF-8"?>
