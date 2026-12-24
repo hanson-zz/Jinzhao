@@ -238,19 +238,59 @@ struct AboutView: View {
     }
 }
 
-/// 设置（菜单栏「今朝 → 设置…」⌘,）：先落外观一项，与「前往」菜单共用同一设置
+/// 设置（菜单栏「今朝 → 设置…」⌘,）：分页 —— 通用 / 任务同步 / 数据与备份 / AI 规划 / 更新
 struct SettingsView: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var tab = "general"
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("设置").font(.jzTitle)
+                Spacer()
+                Button("完成") { dismiss() }
+                    .glassButton(prominent: true)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding([.horizontal, .top], JZ.spaceL)
+            .padding(.bottom, JZ.spaceS)
+            Picker("", selection: $tab) {
+                Text("通用").tag("general")
+                Text("任务同步").tag("sync")
+                Text("数据与备份").tag("data")
+                Text("AI 规划").tag("ai")
+                Text("更新").tag("update")
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal, JZ.spaceL)
+            Divider().padding(.top, JZ.spaceS)
+            ScrollView {
+                VStack(alignment: .leading, spacing: JZ.spaceM) {
+                    switch tab {
+                    case "sync": TaskSyncSettingsSection()
+                    case "data": DataSettingsSection()
+                    case "ai": AISettingsSection()
+                    case "update": UpdateSettingsSection()
+                    default: GeneralSettingsSection()
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(JZ.spaceL)
+            }
+        }
+        .frame(width: 560, height: 560)
+    }
+}
+
+/// 设置 · 通用：外观、语言
+struct GeneralSettingsSection: View {
     @AppStorage(AppearanceSetting.storageKey) private var appearanceRaw: String = AppearanceSetting.system.rawValue
-    @AppStorage("jinzhao.taskCalendarSyncMode") private var taskCalendarSyncMode = "manual"
     @AppStorage(LanguageSetting.storageKey) private var languageRaw = LanguageSetting.system.rawValue
     @State private var showRestart = false
-    @EnvironmentObject private var calendar: CalendarService
-    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: JZ.spaceM) {
-            Text("设置").font(.jzTitle)
-            Text("通用").font(.jzSection)
             HStack {
                 Text("外观").font(.jzBody)
                 Spacer()
@@ -289,7 +329,17 @@ struct SettingsView: View {
                     Button("立即重启") { LanguageSetting.relaunch() }.glassButton().controlSize(.small)
                 }
             }
-            Divider()
+        }
+    }
+}
+
+/// 设置 · 任务同步（苹果日历）
+struct TaskSyncSettingsSection: View {
+    @AppStorage("jinzhao.taskCalendarSyncMode") private var taskCalendarSyncMode = "manual"
+    @EnvironmentObject private var calendar: CalendarService
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: JZ.spaceM) {
             Text("任务同步").font(.jzSection)
             HStack {
                 Text("同步目标").font(.jzBody)
@@ -326,17 +376,6 @@ struct SettingsView: View {
             Text("在「任务」页为任务设置截止日期后，点击任务右侧的日历按钮才会写入苹果日历。每项任务关联同一个日程；完成或删除今朝任务不会自动删除日历事件。")
                 .font(.jzCaption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Divider()
-            Text("数据保存在本机（~/Library/Application Support/Jinzhao），不联网上传，断网可用。")
-                .font(.jzCaption).foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("完成") { dismiss() }
-                    .glassButton(prominent: true)
-                    .keyboardShortcut(.defaultAction)
-            }
         }
-        .padding(JZ.spaceL)
-        .frame(width: 460)
     }
 }
